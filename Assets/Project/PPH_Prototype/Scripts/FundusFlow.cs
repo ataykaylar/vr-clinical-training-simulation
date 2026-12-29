@@ -3,6 +3,7 @@ using UnityEngine.UI;
 using TMPro;
 using System.Globalization;
 
+[DefaultExecutionOrder(250)]
 public sealed class FundusFlow : MonoBehaviour
 {
     public FundusContactTask contact;
@@ -16,7 +17,8 @@ public sealed class FundusFlow : MonoBehaviour
     public float radius = .06f;
     enum Stage { Contact, Choose, Start, Pause, Resume, Done }
     Stage stage;
-    readonly Rotation motion = new Rotation();
+    readonly Rotation motion = new Rotation(), otherMotion = new Rotation();
+    LineRenderer cursor;
     Transform hand;
     float turns, feedbackUntil;
     bool feedback => ScenarioStartController.IsTestMode || ExperimentConfig.ImmediateFeedbackEnabled;
@@ -31,17 +33,17 @@ public sealed class FundusFlow : MonoBehaviour
         public float Sample(Vector3 offset, float dt, float limit)
         {
             Vector2 v=new Vector2(offset.x,offset.z);
-            if (v.magnitude < .012f || v.magnitude>limit || Mathf.Abs(offset.y)>.055f || dt<=0 || dt>.12f)
-            { Reset(); return 0; }
+            if (v.magnitude < .009f || v.magnitude>limit || Mathf.Abs(offset.y)>.075f || dt<=0 || dt>.12f)
+            { ready=false; return 0; }
             if (!ready) { ready=true; last=v; return 0; }
             float angle=Vector2.SignedAngle(last,v);
             last=v;
             if (Mathf.Abs(angle)>Mathf.Min(60,dt*900+4)) { Reset(); return 0; }
             pending+=angle;
             // Only credit continuous arcs. Reversals cancel small tremors.
-            if (Mathf.Abs(pending)<89.9f) return 0;
-            pending-=Mathf.Sign(pending)*90f;
-            return .25f;
+            if (Mathf.Abs(pending)<44.9f) return 0;
+            pending-=Mathf.Sign(pending)*45f;
+            return .125f;
         }
     }
 
@@ -50,7 +52,21 @@ public sealed class FundusFlow : MonoBehaviour
     Stage placedStage;
     bool placed;
     LineRenderer ring, marker;
-    const float PathRadius = .04f;
+    const float PathRadius = .05f;
+    float CaptureRadius => Mathf.Max(radius,PathRadius+.035f);
+    Vector3 destination, velocity;
+    Quaternion facing;
+    Transform currentPanel;
+    float targetScale;
+    void EasePanel(Transform panel)
+    {
+        float dt=Mathf.Min(Time.unscaledDeltaTime,.05f);
+        float blend=1f-Mathf.Exp(-9f*dt);
+        panel.position=Vector3.SmoothDamp(panel.position,destination,ref velocity,.18f,1.8f,dt);
+        panel.rotation=Quaternion.Slerp(panel.rotation,facing,blend);
+        float now=Mathf.Max(.000001f,panel.lossyScale.x);
+        panel.localScale*=Mathf.Lerp(now,targetScale,blend)/now;
+    }
 
     // Anchor in world space. Looking around must not drag the UI along.
     void PlacePanel()
@@ -60,7 +76,11 @@ public sealed class FundusFlow : MonoBehaviour
         var eye=cam.transform.position;
         var panel=stage==Stage.Contact?contactPanel:canvas.transform;
         if(!panel || !panel.gameObject.activeInHierarchy) return;
-        if(placed && placedStage==stage && (eye-anchorEye).sqrMagnitude<.22f*.22f) return;
+        if(placed && placedStage==stage && (eye-anchorEye).sqrMagnitude<.22f*.22f)
+        {
+            EasePanel(panel);
+            return;
+        }
         var toTarget=contact.transform.position-eye;
         var flat=Vector3.ProjectOnPlane(toTarget,Vector3.up);
         float down=Mathf.Atan2(-toTarget.y,flat.magnitude)*Mathf.Rad2Deg;
@@ -69,9 +89,17 @@ public sealed class FundusFlow : MonoBehaviour
         bool choose=stage==Stage.Choose;
         float tilt=choose?14:Mathf.Clamp(down-(stage==Stage.Contact?24:18),-7,30);
         var dir=Quaternion.AngleAxis(tilt,Vector3.Cross(Vector3.up,flat.normalized))*flat.normalized;
-        panel.SetPositionAndRotation(eye+dir*.84f,Quaternion.LookRotation(dir,Vector3.up));
-        float scale=choose?.00075f:.00059f;
-        panel.localScale*=scale/Mathf.Max(.000001f,panel.lossyScale.x);
+        destination=eye+dir*.84f;
+        facing=Quaternion.LookRotation(dir,Vector3.up);
+        targetScale=choose?.00075f:.00059f;
+        if(currentPanel!=panel || (stage==Stage.Resume && placedStage==Stage.Pause))
+        {
+            currentPanel=panel;
+            velocity=Vector3.zero;
+            panel.SetPositionAndRotation(destination,facing);
+            panel.localScale*=targetScale/Mathf.Max(.000001f,panel.lossyScale.x);
+        }
+        else EasePanel(panel);
         placed=true; anchorEye=eye; placedStage=stage;
     }
 
@@ -100,7 +128,7 @@ public sealed class FundusFlow : MonoBehaviour
         if(!guidance) return;
         if(!ring)
         {
-            ring=Line("Palm path",64,.004f,new Color(.08f,1,.86f,.92f));
+            ring=Line("Palm path",64,.005f,new Color(.08f,1,.86f,.92f));
             ring.loop=true;
             marker=Line("Follow dot",2,.016f,new Color(1,.75f,.12f,1));
         }
@@ -154,15 +182,29 @@ public sealed class FundusFlow : MonoBehaviour
         DrawPath();
         var tracker=stage==Stage.Start?massage:continuation;
         var center=contact.transform.position;
-        if(!Near(hand,center))
-        {
-            motion.Reset();
-            hand=Near(left,center)?left:Near(right,center)?right:null;
-        }
-        if(hand!=null)
+        bool l=Near(left,center), r=Near(right,center);
+        if(!l) motion.Reset();
+        if(!r) otherMotion.Reset();
+        float dl=l?motion.Sample(left.position-center,Time.deltaTime,CaptureRadius):0;
+        float dr=r?otherMotion.Sample(right.position-center,Time.deltaTime,CaptureRadius):0;
+        if(dl>0 || dr>0) hand=dl>=dr?left:right;
+        else if(!Near(hand,center)) hand=l?left:r?right:null;
+        if(hand)
         {
             tracker.RegisterFirstAction();
-            turns+=motion.Sample(hand.position-center,Time.deltaTime,radius);
+            turns+=Mathf.Max(dl,dr);
+        }
+        if(guidance)
+        {
+            if(!cursor) cursor=Line("Palm position",2,.012f,Color.white);
+            cursor.enabled=hand!=null;
+            if(hand)
+            {
+                Vector3 point=hand.position;
+                point.y=center.y+.017f;
+                cursor.SetPosition(0,point);
+                cursor.SetPosition(1,point+Vector3.up*.002f);
+            }
         }
         bool first=stage==Stage.Start;
         float goal=Mathf.Max(.5f,first?startTurns:finishTurns);
@@ -170,7 +212,7 @@ public sealed class FundusFlow : MonoBehaviour
         float stiffness=Mathf.Lerp(first?.3f:.9f,first?.9f:1f,progress);
         fill.fillAmount=stiffness;
         if(Time.time>=feedbackUntil)
-            status.text=guidance?(hand==null?"Avucunuzu turkuaz halkaya getirin.":"Halka boyunca daire çizin."):"";
+            status.text=guidance?(hand==null?"Avucunuzu turkuaz halkaya getirin.":(hand==left?"Sol avuç":"Sağ avuç")+"   •   %"+Mathf.RoundToInt(progress*100)+" tamamlandı"):"";
         body.text="Uterus sertliği  %"+Mathf.RoundToInt(100*stiffness);
         if(progress<1) return;
         tracker.RecordSpecificMetric("FundusTurns",turns.ToString("F2",CultureInfo.InvariantCulture),"turn");
@@ -180,13 +222,14 @@ public sealed class FundusFlow : MonoBehaviour
         stage=first?Stage.Pause:Stage.Done;
         guide.SetActive(false);
         status.text=feedback?(first?"Fundus masajı uygulandı.":"Uterus kontrakte oldu."):"Görev tamamlandı.";
+        if(cursor) cursor.enabled=false;
         if(ring) ring.enabled=marker.enabled=false;
         Invoke(nameof(Hide),3f);
     }
 
     bool Near(Transform palm,Vector3 center) =>
-        palm && palm.gameObject.activeInHierarchy && Mathf.Abs(palm.position.y-center.y)<=.055f &&
-        Vector3.ProjectOnPlane(palm.position-center,Vector3.up).magnitude<=radius;
+        palm && palm.gameObject.activeInHierarchy && Mathf.Abs(palm.position.y-center.y)<=.075f &&
+        Vector3.ProjectOnPlane(palm.position-center,Vector3.up).magnitude<=CaptureRadius;
 
     public void Choose(int index)
     {
@@ -213,13 +256,13 @@ public sealed class FundusFlow : MonoBehaviour
         CancelInvoke(nameof(Hide));
         stage=resume?Stage.Resume:Stage.Start;
         (resume?continuation:massage).gameObject.SetActive(true);
-        turns=0; motion.Reset(); hand=null;
+        turns=0; motion.Reset(); otherMotion.Reset(); hand=null;
         canvas.SetActive(true);
         guide.SetActive(false);
         CompactPanel();
         PlacePanel();
         DrawPath();
-        title.text=guidance?"Avucunuzla sarı noktayı takip edin":"Fundus masajı";
+        title.text=guidance?"Beyaz noktayı halka üzerinde gezdirin":"Fundus masajı";
         fill.transform.parent.gameObject.SetActive(true);
         fill.fillAmount=resume?.9f:.3f;
         body.text=resume?"Uterus sertliği  %90":"Uterus sertliği  %30";

@@ -27,8 +27,9 @@ public class ControllerGripFingerCurl : MonoBehaviour
     private float curl;
     private bool initialized;
 
-    private void Awake()
+    private void OnEnable()
     {
+        initialized = false;
         if (handRoot == null)
         {
             Debug.LogError("Hand Root alanini doldur.", this);
@@ -80,6 +81,7 @@ public class ControllerGripFingerCurl : MonoBehaviour
 
     private void Update()
     {
+        if (!initialized) return;
         if (!controller.isValid)
             controller = InputDevices.GetDeviceAtXRNode(controllerNode);
 
@@ -90,7 +92,7 @@ public class ControllerGripFingerCurl : MonoBehaviour
                 CommonUsages.grip,
                 out float value))
         {
-            gripValue = Mathf.Clamp01(value);
+            gripValue = float.IsFinite(value) ? Mathf.Clamp01(value) : 0f;
         }
 
         curl = Mathf.MoveTowards(
@@ -101,6 +103,11 @@ public class ControllerGripFingerCurl : MonoBehaviour
 
         for (int i = 0; i < joints.Length; i++)
         {
+            if (!joints[i])
+            {
+                OnEnable();
+                return;
+            }
             float angle = curlAngles[i % 3] * curl;
 
             joints[i].localRotation =
