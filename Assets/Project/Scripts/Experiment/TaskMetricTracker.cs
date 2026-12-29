@@ -50,6 +50,8 @@ public class TaskMetricTracker : MonoBehaviour
         new List<string>();
 
     public bool IsCompleted => taskCompleted;
+
+    public bool IsStarted => taskStarted;
     public int AttemptCount => attemptCount;
 
     public int FirstAttemptScore =>

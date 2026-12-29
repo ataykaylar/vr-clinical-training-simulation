@@ -3,19 +3,14 @@ using UnityEngine;
 
 public class BloodAssessmentTask : MonoBehaviour
 {
-    [SerializeField]
-    private TMP_Text feedbackText;
-
-    [SerializeField]
-    private TaskMetricTracker metricTracker;
+    [SerializeField] private TMP_Text feedbackText;
+    [SerializeField] private TaskMetricTracker metricTracker;
+    [SerializeField] private FeedbackManager feedbackManager;
 
     private void Awake()
     {
         if (metricTracker == null)
-        {
-            metricTracker =
-                GetComponent<TaskMetricTracker>();
-        }
+            metricTracker = GetComponent<TaskMetricTracker>();
     }
 
     private void Start()
@@ -26,7 +21,6 @@ public class BloodAssessmentTask : MonoBehaviour
         if (metricTracker == null)
         {
             Debug.LogError(
-                "BloodAssessmentTask için " +
                 "TaskMetricTracker bulunamadı."
             );
         }
@@ -39,10 +33,7 @@ public class BloodAssessmentTask : MonoBehaviour
 
     public void SelectModerate()
     {
-        EvaluateAnswer(
-            "Orta şiddetli",
-            false
-        );
+        EvaluateAnswer("Orta şiddetli", false);
     }
 
     public void SelectMild()
@@ -54,23 +45,28 @@ public class BloodAssessmentTask : MonoBehaviour
         string selectedAnswer,
         bool isCorrect)
     {
-        if (metricTracker == null ||
+        if (!ScenarioStartController.IsScenarioRunning ||
+            metricTracker == null ||
+            !metricTracker.IsStarted ||
             metricTracker.IsCompleted)
         {
             return;
         }
 
-        if (feedbackText != null)
+        if (feedbackManager != null)
         {
-            feedbackText.text = isCorrect
-                ? "Kanama miktarı doğru değerlendirildi."
-                : "Tekrar değerlendiriniz.";
+            feedbackManager.ShowFeedback(
+                isCorrect
+                    ? "Kanama miktarı doğru değerlendirildi."
+                    : "Tekrar değerlendiriniz.",
+                isCorrect
+            );
         }
 
         metricTracker.RecordSpecificMetric(
             "SelectedBleedingLevel",
-                selectedAnswer
-         );
+            selectedAnswer
+        );
 
         metricTracker.RegisterAttempt(
             selectedAnswer,

@@ -9,6 +9,8 @@ public class BloodPadVisual : MonoBehaviour
     [SerializeField] private GameObject assessmentCanvas;
     [SerializeField] private float fillDuration = 5f;
 
+    [SerializeField] private TaskMetricTracker metricTracker;
+
     private Material runtimeMaterial;
     private Coroutine fillCoroutine;
 
@@ -36,8 +38,25 @@ public class BloodPadVisual : MonoBehaviour
         padRenderer.material = runtimeMaterial;
         
     }
+    [ContextMenu("Test Open Assessment")]
+    public void OpenAssessment()
+    {
+        if (!ScenarioStartController.IsScenarioRunning)
+            return;
 
-  
+        if (metricTracker == null ||
+            assessmentCanvas == null ||
+            metricTracker.IsCompleted)
+            return;
+
+        if (!metricTracker.IsStarted)
+            metricTracker.BeginTask();
+
+        metricTracker.RegisterFirstAction();
+
+        assessmentCanvas.SetActive(true);
+    }
+
     public void StartBleeding()
     {
         if (fillCoroutine == null)
@@ -63,8 +82,7 @@ public class BloodPadVisual : MonoBehaviour
 
         runtimeMaterial.color = targetColor;
 
-        if (assessmentCanvas != null)
-            assessmentCanvas.SetActive(true);
+     
             
         fillCoroutine = null;
 

@@ -4,7 +4,7 @@ using UnityEngine;
 public class ScenarioStartController : MonoBehaviour
 {
     [Header("Connections")]
-    [SerializeField] private TaskMetricTracker firstTaskTracker;
+    //[SerializeField] private TaskMetricTracker firstTaskTracker;
     [SerializeField] private BloodPadVisual bloodPadVisual;
     [SerializeField] private GameObject startCanvas;
 
@@ -76,8 +76,7 @@ public class ScenarioStartController : MonoBehaviour
             return;
         }
 
-        if (firstTaskTracker == null ||
-            bloodPadVisual == null ||
+        if (bloodPadVisual == null ||
             startCanvas == null)
         {
             Debug.LogError(
@@ -111,7 +110,7 @@ public class ScenarioStartController : MonoBehaviour
 
         scenarioStarted = true;
 
-        firstTaskTracker.BeginTask();
+        
         bloodPadVisual.StartBleeding();
         startCanvas.SetActive(false);
 
