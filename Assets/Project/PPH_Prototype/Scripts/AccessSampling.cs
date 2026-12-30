@@ -692,6 +692,7 @@ public sealed class AccessSampling : MonoBehaviour
     Mesh cover;
     int finalStep;
     Transform unit;
+    TransfusionTube bloodTube;
     LineRenderer tubing;
     Vector3 outlet24;
     int side24;
@@ -704,12 +705,16 @@ public sealed class AccessSampling : MonoBehaviour
         transfusion.gameObject.SetActive(true);
         title.text="24   /   Kan transfüzyonu";
         instruction.text="Hekim istemi • Kan transfüzyonunu başlatın.";
+        orderButton.gameObject.SetActive(true);
+        choices.gameObject.SetActive(false);
+        flowButton.gameObject.SetActive(false);
         orderButton.onClick.RemoveAllListeners();
         orderButton.onClick.AddListener(()=>{if(finalStep==0)finalStep=1;});
         orderButton.GetComponentInChildren<TMP_Text>().text="İstemi okudum";
         Show("Temsili uygulama");
         while(finalStep==0)yield return null;
-        ui.gameObject.SetActive(false);transfusion.RegisterFirstAction();
+        red=new Material(monitor.white);red.color=new Color(.77f,.021f,.044f);
+        red.EnableKeyword("_EMISSION");red.SetColor("_EmissionColor",new Color(.15f,.001f,.002f));
         red=new Material(monitor.white);red.color=new Color(.49f,.018f,.052f);
         Vector3 shelf=GameObject.Find("Tray").GetComponent<Renderer>().bounds.center+Vector3.up*.05f;
         var pick=Zone("Blood unit",shelf,new Vector3(.16f,.096f,.23f),false);
@@ -746,9 +751,17 @@ public sealed class AccessSampling : MonoBehaviour
         Part(unit,"Outlet",PrimitiveType.Cylinder,Vector3.down*.117f,new Vector3(.016f,.014f,.016f),monitor.white);
         chamberGlass=new Material(bagTemplate.GetComponent<Renderer>().sharedMaterial);
         chamberGlass.SetTexture("_BaseMap",Texture2D.whiteTexture);
+        foreach(var keyword in new[]{"_ALPHATEST_ON","_EMISSION","_METALLICSPECGLOSSMAP","_NORMALMAP","_OCCLUSIONMAP","_ALPHAPREMULTIPLY_ON"})chamberGlass.DisableKeyword(keyword);
+        chamberGlass.SetFloat("_SrcBlend",5);chamberGlass.SetFloat("_DstBlend",10);
+        chamberGlass.SetFloat("_AlphaClip",0);chamberGlass.SetFloat("_Metallic",0);
+        chamberGlass.SetFloat("_ZWrite",0);chamberGlass.renderQueue=3010;
+        chamberGlass.SetColor("_BaseColor",new Color(.75f,.92f,1,.19f));
         chamberGlass.color=new Color(.8f,.95f,1,.2f);
         Part(unit,"Chamber",PrimitiveType.Cylinder,Vector3.down*.151f,new Vector3(.021f,.023f,.021f),chamberGlass);
         Part(unit,"Reservoir",PrimitiveType.Cylinder,Vector3.down*.166f,new Vector3(.017f,.008f,.017f),red);
+        tubing.enabled=false;
+        bloodTube=tubing.gameObject.AddComponent<TransfusionTube>();
+        bloodTube.Init(chamberGlass,red);
         var pulseDrop=Part(unit,"Drop",PrimitiveType.Sphere,new Vector3(0,-.135f,-.011f),Vector3.one*.007f,red);
         pulseDrop.SetActive(false);
         var valve=Zone("Start blood",outlet24+Vector3.up*.02f,Vector3.one*.125f,true);
@@ -756,17 +769,14 @@ public sealed class AccessSampling : MonoBehaviour
         Cue("Akışı başlatmak için torbanın altındaki hedefi Grip ile seçin.");
         while(finalStep==3)yield return null;
         valve.gameObject.SetActive(false);
-        var flow=Instantiate(tubing,transform);flow.sharedMaterial=red;flow.widthMultiplier=.0068f;
+
         pulseDrop.SetActive(true);bloodDrop=pulseDrop.transform;flowStart=Time.time;
         for(float t=0;t<1;t+=Time.deltaTime/5f){
-            float x=Mathf.SmoothStep(0,39,t);int k=Mathf.Min(38,(int)x);
-            flow.positionCount=k+2;
-            for(int j=0;j<=k;j++)flow.SetPosition(j,tubing.GetPosition(j));
-            flow.SetPosition(k+1,Vector3.Lerp(tubing.GetPosition(k),tubing.GetPosition(k+1),x-k));
+            bloodTube.fraction=Mathf.Clamp01(t);
 
             yield return null;
         }
-        Destroy(flow.gameObject);tubing.sharedMaterial=red;
+        bloodTube.fraction=1;
         transfusion.RegisterAttempt("BloodFlow",true);
         if(!transfusion.IsCompleted)yield break;
         Cue("Kan transfüzyonu başladı.");yield return new WaitForSeconds(3);
@@ -815,6 +825,7 @@ public sealed class AccessSampling : MonoBehaviour
             float t=i/39f,u=1-t;
             tubing.SetPosition(i,u*u*u*outlet24+3*u*u*t*(outlet24-Vector3.up*.45f)+3*u*t*t*(to+Vector3.up*.3f)+t*t*t*to);
         }
+        if(bloodTube)bloodTube.UpdateTube(tubing);
     }
     readonly int[] ids={1,2,3,4,5,6,7,8,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25};
     readonly string[] namesEnd={"Tanışma","Kimlik doğrulama","İşlemi açıklama","Mahremiyet","Kanama değerlendirmesi","Yardım çağrısı","Fundus teması","Fundus değerlendirmesi","Fundus masajı","Hava yolu","Oksijen","Monitör bağlantısı","Vital bulgular","Damar yolu","Kan örnekleri","IV sıvı","Uterotonik","Üriner kateter","İdrar takibi","Tekrar ölçüm","Masaja devam","Kan transfüzyonu","Vücut ısısı"};

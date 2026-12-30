@@ -21,6 +21,10 @@ public sealed class WardGuidance : MonoBehaviour
     }
     GameObject cue;
     bool showing,announced;
+    System.Collections.IEnumerator Start(){
+        yield return null;
+        WardControls.EnsureBindings();
+    }
     void Awake()
     {
         foreach(var panel in room.panels) PanelEase.Install(panel);
@@ -56,7 +60,7 @@ public sealed class WardGuidance : MonoBehaviour
         description.fontSize=showing?23:26;
         description.alignment=showing?TextAlignmentOptions.MidlineLeft:TextAlignmentOptions.Center;
         description.text=showing?
-        "<color=#68E6D4><b>Hareket</b></color>\nSol çubukla yürü. Sağ çubuğu sağa veya sola iterek dön.\n\n<color=#68E6D4><b>Panel ve menüler</b></color>\nIşını düğmeye yönelt. İşaret parmağınla ön tetiğe bas.\n\n<color=#68E6D4><b>Nesneler ve temas</b></color>\nYan Grip tuşuna orta parmağınla bas. Taşırken basılı tut, yerleştirince bırak. Avuç temasında tuşa basma.":
+        "<color=#68E6D4><b>Hareket</b></color>\nSol çubukla yürü. Sağ çubukla sağa veya sola dön.\n\n<color=#68E6D4><b>Tetik veya Grip</b></color>\nHer iki elde de işaret parmağınla tetiğe veya orta parmağınla Grip'e basabilirsin. İkisi de menülerde ve nesnelerde çalışır.\n\n<color=#68E6D4><b>Taşıma</b></color>\nTuşu basılı tut, hedefte bırak. Avuç temasında tuşa basma.":
         "Hazır olduğunuzda senaryoyu başlatın.";
         start.gameObject.SetActive(!showing);
         ((RectTransform)start.transform).anchoredPosition=new Vector2(0,-44);

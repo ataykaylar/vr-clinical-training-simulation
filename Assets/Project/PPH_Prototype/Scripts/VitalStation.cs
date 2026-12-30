@@ -18,11 +18,11 @@ public class VitalStation : MonoBehaviour
     readonly string[] entry={"","","","",""};
     readonly bool[] done=new bool[3];
     readonly GameObject[] targets=new GameObject[3], devices=new GameObject[3];
-    readonly Button[] options=new Button[3];
+
     readonly TMP_Text[] values=new TMP_Text[5];
     RectTransform ui,connectPage,form,display;
-    TMP_Text status,notice,readings,wall;
-    int selected=-1,field,pending=-1;
+    TMP_Text notice,readings,wall;
+    int selected=-1,field;
     float readyAt=-1;
     bool started,guide,feedback,exam;
     Vector3 anchor;
@@ -68,20 +68,19 @@ public class VitalStation : MonoBehaviour
     {
         ui=Panel(transform,"Monitor control",790,530,true);ui.localScale=Vector3.one*.00081f;
         connectPage=Rect(ui,"Connect",0,0,790,530);
-        Text(connectPage,"Hasta monitörü",0,194,730,38).color=mint;
-        Text(connectPage,"Ekipmanı seçin, ardından hastadaki noktayı Grip ile tutun.",0,110,750,23);
+        connectPage.gameObject.SetActive(false);
         for(int i=0;i<3;i++){
             int id=i;
-            options[i]=Key(connectPage,names[i],(i-1)*245,0,225,96,()=>Pick(id));
+
             targets[i]=new GameObject("Sensor site "+i);targets[i].transform.SetParent(transform,false);
             var hit=targets[i].AddComponent<SphereCollider>();hit.radius=i==2?.052f:.071f;
             var xr=targets[i].AddComponent<XRSimpleInteractable>();
-            xr.selectEntered.AddListener(e=>{if(selected>=0 && pending<0)pending=id;});
+
             Part(targets[i].transform,"Site",PrimitiveType.Sphere,Vector3.zero,Vector3.one*.045f,guideMaterial);
             targets[i].SetActive(false);
             devices[i]=new GameObject(names[i]);devices[i].transform.SetParent(transform,false);devices[i].SetActive(false);
         }
-        status=Text(connectPage,"0 / 3 bağlantı",0,-132,730,25);
+
         for(int i=0;i<3;i++){
             var mount=new GameObject("Chest contact").transform;
             mount.SetParent(devices[0].transform,false);
@@ -115,7 +114,7 @@ public class VitalStation : MonoBehaviour
         wave=new GameObject("Simulated ECG").AddComponent<LineRenderer>();
         wave.transform.SetParent(display,false);wave.useWorldSpace=false;wave.positionCount=128;
         wave.widthMultiplier=.002f;wave.sharedMaterial=guideMaterial;wave.enabled=false;
-        Place();
+        ui.gameObject.SetActive(false);SetupTray();
     }
     void Place()
     {
@@ -132,8 +131,12 @@ public class VitalStation : MonoBehaviour
     {
         if(!started||selected>=0||connection.IsCompleted||id<0||id>2||done[id])return;
         selected=id;connection.RegisterFirstAction();ui.gameObject.SetActive(false);
-        for(int i=0;i<3;i++)targets[i].SetActive(true);
-        previous.hint.text=names[id]+"  •  "+sites[id]+" noktasını Grip ile seçin.";
+        for(int i=0;i<3;i++){
+            if(i!=id&&!done[i])tools[i].enabled=false;
+            targets[i].SetActive(!guide||i==id);
+        }
+        previous.hint.text=names[id]+" • "+sites[id]+" üzerindeki hedefe taşıyın ve bırakın.";
+        rackNote.text=guide?previous.hint.text:names[id];
         previous.card.SetActive(guide);
     }
     int Count()=> (done[0]?1:0)+(done[1]?1:0)+(done[2]?1:0);
@@ -143,20 +146,20 @@ public class VitalStation : MonoBehaviour
         int id=selected;selected=-1;
         previous.card.SetActive(false);
         for(int i=0;i<3;i++)targets[i].SetActive(false);
-        ui.gameObject.SetActive(true);Place();
+        for(int j=0;j<3;j++)if(!done[j])tools[j].enabled=true;
         bool ok=id==site;
         connection.RecordSpecificMetric("Connection"+(connection.AttemptCount+1),names[id]+" / "+sites[site]);
         if(!ok){
             connection.RegisterAttempt(names[id],false,"WrongSite");
-            status.text=feedback?"Bağlantı noktasını tekrar değerlendirin.":"Bağlantıyı tekrarlayın.";
+            ReturnTool(id);rackNote.text=feedback?"Yerleşimi kontrol edip tekrar deneyin.":"Yeniden deneyin.";
             return;
         }
-        done[id]=true;devices[id].SetActive(true);options[id].interactable=false;
-        options[id].GetComponentInChildren<TMP_Text>().text=names[id]+"  •  Bağlı";
-        status.text=Count()+" / 3 bağlantı";
+        done[id]=true;devices[id].SetActive(true);tools[id].gameObject.SetActive(false);
+        rackNote.text=Count()+" / 3 bağlı • Sıradaki ekipmanı alın.";
         if(Count()!=3)return;
         connection.RegisterAttempt("ECG+Cuff+SpO2",true);
         if(!connection.IsCompleted)return;
+        rack.gameObject.SetActive(false);ui.gameObject.SetActive(true);Place();
         record.gameObject.SetActive(true);
         connectPage.gameObject.SetActive(false);form.gameObject.SetActive(true);PanelEase.Install(ui).Reveal();
         wall.text="TA   "+systolic+"/"+diastolic+" mmHg\nNabız   "+pulse+" /dk\nSolunum   "+respiration+" /dk\nSpO2   %"+saturation;
@@ -219,20 +222,83 @@ public class VitalStation : MonoBehaviour
             feedback=ScenarioStartController.IsTestMode||ExperimentConfig.ImmediateFeedbackEnabled;
             connection.gameObject.SetActive(true);Build();
         }
-        if(pending>=0){int id=pending;pending=-1;Attach(id);}
+
         if(ui.gameObject.activeSelf && ((anchor-previous.eye.position).sqrMagnitude>.16f ||
             Vector3.Dot(previous.eye.forward,facing*Vector3.forward)<.3f)) Place();
         devices[0].transform.SetPositionAndRotation(chest.position,chest.rotation);
         devices[1].transform.position=Vector3.Lerp(arm.position,elbow.position,.54f);
         devices[1].transform.up=arm.position-elbow.position;
         devices[2].transform.SetPositionAndRotation(finger.position, finger.rotation*Quaternion.Euler(90,0,0));
-        if(selected>=0)for(int i=0;i<3;i++)targets[i].transform.position=(i==0?devices[0].transform.GetChild(1).position:devices[i].transform.position)+Vector3.up*(i==1?.083f:.026f);
+        if(selected>=0)for(int i=0;i<3;i++)targets[i].transform.position=(i==0?devices[0].transform.GetChild(1).position:devices[i].transform.position)+Vector3.up*(i==1?.075f:.022f);
+        if(release>=0)HandleDrop();
         if(wave.enabled)for(int i=0;i<128;i++){
             float t=Mathf.Repeat(i/32f-Time.time*pulse/60f,1);
             float y=Mathf.Max(0,1-Mathf.Abs(t-.43f)*12)-.32f*Mathf.Max(0,1-Mathf.Abs(t-.54f)*14)+.16f*Mathf.Max(0,1-Mathf.Abs(t-.77f)*6);
             wave.SetPosition(i,new Vector3(-270+i*4.24f,120+y*56,-4));
         }
     }
+    readonly XRGrabInteractable[] tools=new XRGrabInteractable[3];
+    readonly Transform[] rests=new Transform[3];
+    Transform rack;
+    TMP_Text rackNote;
+    int release=-1;
+    void SetupTray(){
+        var top=GameObject.Find("Tray").GetComponent<Renderer>().bounds;
+        rack=new GameObject("Monitoring tray").transform;
+        rack.SetParent(transform,false);rack.position=top.center+Vector3.up*top.extents.y;
+        var sign=Panel(rack,"Monitor equipment",840,174,false);
+        sign.localScale=Vector3.one*.00046f;sign.localPosition=new Vector3(0,.113f,.145f);sign.localRotation=Quaternion.Euler(20,0,0);
+        Text(sign,"HASTA MONİTÖRÜ",0,40,800,31).color=mint;
+        rackNote=Text(sign,"Bir ekipman alın",0,-30,818,29);
+        for(int i=0;i<3;i++){
+            int id=i;
+            var seat=new GameObject(names[i]+" stand").transform;rests[i]=seat;seat.SetParent(rack,false);
+            seat.localPosition=new Vector3((i-1)*.126f,i==1?.056f:.024f,-.017f);
+            var card=Panel(rack,names[i]+" label",260,78,false);
+            card.localPosition=new Vector3(seat.localPosition.x,.012f,-.133f);
+            card.localRotation=Quaternion.Euler(75,0,0);card.localScale=Vector3.one*.00044f;
+            Text(card,names[i],0,0,250,32);
+            var item=new GameObject("Pickup "+i);item.transform.SetParent(rack,false);
+            if(i==0){
+                for(int k=0;k<3;k++){
+                    var disc=Instantiate(devices[0].transform.GetChild(k),item.transform,false);
+                    disc.localPosition=new Vector3((k-1)*.03f,0,k==1?.028f:-.017f);
+                    disc.localRotation=Quaternion.identity;
+                }
+            }else{
+                var visual=Instantiate(devices[i],item.transform,false);
+                visual.transform.localPosition=Vector3.zero;visual.transform.localRotation=Quaternion.identity;
+                visual.transform.localScale=Vector3.one*(i==1?.72f:1.45f);visual.SetActive(true);
+            }
+            item.AddComponent<BoxCollider>().size=new Vector3(.112f,i==1?.106f:.06f,.118f);
+            var rb=item.AddComponent<Rigidbody>();rb.useGravity=false;rb.isKinematic=true;
+            var grab=item.AddComponent<XRGrabInteractable>();tools[i]=grab;
+            grab.throwOnDetach=false;grab.movementType=XRBaseInteractable.MovementType.Instantaneous;
+            grab.selectEntered.AddListener(e=>Pick(id));
+            grab.selectExited.AddListener(e=>{if(selected==id)release=id;});
+            ReturnTool(i);
+        }
+        if(guide){previous.card.SetActive(true);previous.hint.text="Serum askısının önündeki tepsiden ekipmanı tetik veya Grip ile alın."; }
+    }
+    void ReturnTool(int i){
+        tools[i].transform.SetPositionAndRotation(rests[i].position,rests[i].rotation);
+    }
+    void HandleDrop(){
+        int id=release;release=-1;
+        if(selected!=id)return;
+        int closest=-1;float best=.123f;
+        for(int i=0;i<3;i++){
+            float d=Vector3.Distance(tools[id].transform.position,targets[i].transform.position);
+            if(d<best){closest=i;best=d;}
+        }
+        if(closest>=0){Attach(closest);return;}
+        selected=-1;ReturnTool(id);
+        foreach(var t in targets)t.SetActive(false);
+        previous.card.SetActive(false);
+        rackNote.text="Hedefe yaklaşın ve tuşu bırakın.";
+        for(int j=0;j<3;j++)if(!done[j])tools[j].enabled=true;
+    }
+
     public TaskMetricTracker review;
     bool activeReview;
     GameObject check;

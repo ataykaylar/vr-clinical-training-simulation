@@ -33,6 +33,7 @@ public class ScenarioStartController : MonoBehaviour
         RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetRuntimeState()
     {
+        ExperimentConfig.DatabaseRecordID=0;
         instance = null;
     }
 
@@ -52,7 +53,7 @@ public class ScenarioStartController : MonoBehaviour
         instance = this;
 
         // Test modu yalnızca Unity Editor içinde kullanılabilir.
-        testModeActive = Application.isEditor && developerTestMode;
+        testModeActive = Application.isEditor && developerTestMode && ExperimentConfig.DatabaseRecordID<=0;
 
         scenarioStarted = false;
         experimentIdForThisRun = 0;
