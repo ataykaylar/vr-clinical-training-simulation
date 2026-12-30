@@ -14,6 +14,11 @@ public sealed class WardGuidance : MonoBehaviour
     Button start,help;
     TMP_Text title,description,label;
     RectTransform page;
+    public void FinishGuidance(){
+        announced=true;
+        if(cue)cue.SetActive(false);
+        if(privacy.dialogue)privacy.dialogue.SetActive(false);
+    }
     GameObject cue;
     bool showing,announced;
     void Awake()

@@ -5,6 +5,7 @@ using UnityEngine.Events;
 
 public class TaskMetricTracker : MonoBehaviour
 {
+    public TaskResultRecord TestResult {get;private set;}
     [Header("Task Information")]
     [SerializeField] private int taskId;
     [SerializeField] private string taskName;
@@ -112,6 +113,7 @@ public class TaskMetricTracker : MonoBehaviour
         firstAttemptRecorded = false;
         firstAttemptCorrect = false;
 
+        TestResult=null;
         taskCompleted = false;
         resultSaved = false;
         technicalFlag = false;
@@ -285,6 +287,7 @@ public class TaskMetricTracker : MonoBehaviour
 
         if (taskTestMode)
         {
+            TestResult=new TaskResultRecord {TaskId=taskId,TaskName=taskName,TaskDurationSeconds=duration,Completed=true,FinalCorrect=finalCorrect,FirstAttemptCorrect=FirstAttemptScore==1,Score=finalScore,AttemptCount=attemptCount,IrrelevantActionCount=irrelevantActionCount,TechnicalFlag=technicalFlag,ErrorType=string.Join("; ",errorHistory)};
             taskCompleted = true;
 
             Debug.Log(

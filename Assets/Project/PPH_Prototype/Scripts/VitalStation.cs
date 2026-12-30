@@ -180,6 +180,7 @@ public class VitalStation : MonoBehaviour
     }
     public void InputKey(int key)
     {
+        var record=activeReview?review:this.record;
         if(!record.IsStarted||record.IsCompleted)return;
         record.RegisterFirstAction();
         if(key==11){Focus((field+1)%5);return;}
@@ -189,6 +190,7 @@ public class VitalStation : MonoBehaviour
     }
     public void Submit()
     {
+        var record=activeReview?review:this.record;
         if(!record.IsStarted||record.IsCompleted)return;
         var expected=Expected;
         for(int i=0;i<5;i++)if(entry[i]==""){Focus(i);notice.text="Eksik alanı doldurun.";return;}
@@ -230,5 +232,42 @@ public class VitalStation : MonoBehaviour
             float y=Mathf.Max(0,1-Mathf.Abs(t-.43f)*12)-.32f*Mathf.Max(0,1-Mathf.Abs(t-.54f)*14)+.16f*Mathf.Max(0,1-Mathf.Abs(t-.77f)*6);
             wave.SetPosition(i,new Vector3(-270+i*4.24f,120+y*56,-4));
         }
+    }
+    public TaskMetricTracker review;
+    bool activeReview;
+    GameObject check;
+    public void BeginReview(){
+        if(!review||review.IsStarted||!record.IsCompleted)return;
+        review.gameObject.SetActive(true);
+        review.RecordSpecificMetric("ScenarioMinutesElapsed","5");
+        previous.hint.text="5 dakika sonra • Monitörün altındaki düğmeyi Grip ile seçin.";
+        previous.card.SetActive(true);
+        check=GameObject.CreatePrimitive(PrimitiveType.Cube);
+        check.name="Repeat vitals";check.transform.SetParent(transform,false);
+        check.transform.SetPositionAndRotation(display.position+new Vector3(0,-.142f,-.045f),display.rotation);
+        check.transform.localScale=new Vector3(.19f,.059f,.032f);
+        check.GetComponent<Renderer>().sharedMaterial=guideMaterial;
+        var label=Text(display,"TEKRAR ÖLÇ",0,-254,340,27);
+        label.rectTransform.localPosition+=Vector3.back*120;
+        label.color=new Color(.02f,.12f,.14f);
+        check.AddComponent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRSimpleInteractable>().selectEntered.AddListener(e=>{
+            if(activeReview)return;
+            activeReview=true;check.SetActive(false);label.gameObject.SetActive(false);
+            review.RegisterFirstAction();StartCoroutine(MeasureAgain());
+        });
+    }
+    System.Collections.IEnumerator MeasureAgain(){
+        previous.card.SetActive(false);
+        string original=wall.text;
+        for(int i=0;i<3;i++){
+            wall.text="Ölçülüyor"+new string('.',i+1);
+            yield return new WaitForSeconds(.65f);
+        }
+        wall.text=original;
+        for(int i=0;i<5;i++)entry[i]="";
+        readings.text="5. dakika   /   "+Report;
+        readings.fontSize=21;
+        connectPage.gameObject.SetActive(false);form.gameObject.SetActive(true);
+        Focus(0);ui.gameObject.SetActive(true);Place();
     }
 }

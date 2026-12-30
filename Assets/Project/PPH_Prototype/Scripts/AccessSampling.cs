@@ -123,7 +123,10 @@ public sealed class AccessSampling : MonoBehaviour
         liquid=Part(tube.transform,"Sample",PrimitiveType.Cylinder,Vector3.zero,Vector3.one,blood).transform;
         tube.SetActive(false);Place();
     }
-    void OnDestroy(){if(cap)Destroy(cap);if(blood)Destroy(blood);}
+    Material chamberGlass;
+    Transform bloodDrop;
+    float flowStart;
+    void OnDestroy(){if(cap)Destroy(cap);if(blood)Destroy(blood);if(gold)Destroy(gold);if(navy)Destroy(navy);if(red)Destroy(red);if(cloth)Destroy(cloth);if(cover)Destroy(cover);if(chamberGlass)Destroy(chamberGlass);}
     public void Pick(int id)
     {
         if(!started||id<0||id>=7||picked>=0||samples.IsCompleted||taken[id]||!ui.gameObject.activeSelf)return;
@@ -223,6 +226,20 @@ public sealed class AccessSampling : MonoBehaviour
             sites[i].position=p+normal*.032f;
         }
         if(pending>=0){int id=pending;pending=-1;if(phase==Phase.Connect)ConnectFluid(id);else Attach(id);}
+        if(bloodDrop){
+            float p24=Mathf.Repeat((Time.time-flowStart)*1.55f,1);
+            float fall24=Mathf.Clamp01((p24-.52f)/.44f);
+            bloodDrop.localPosition=Vector3.down*(.134f+.025f*fall24*fall24);
+            bloodDrop.localScale=Vector3.one*Mathf.SmoothStep(.002f,.007f,Mathf.Min(1,p24*2));
+        }
+        if(tubing)FollowBlood();
+        if(stage20==11&&controls&&(controls.transform.position-previous.eye.position).sqrMagnitude>1.15f){
+            Vector3 dir=Vector3.ProjectOnPlane(previous.eye.forward,Vector3.up);
+            if(dir.sqrMagnitude>.01f){
+                var rot=Quaternion.LookRotation(dir)*Quaternion.Euler(14,0,0);
+                PanelEase.Install(controls.transform).Go(previous.eye.position+rot*new Vector3(-.06f,0,.61f),rot);
+            }
+        }
         if(stage20>=3 && stage20<=6)UpdateUrinary();
         if(line)UpdateLine();
         if(filling>=0)
@@ -493,6 +510,7 @@ public sealed class AccessSampling : MonoBehaviour
         urinaryTool=pickup.transform;
         var model=Instantiate(catheterAsset,urinaryTool,false);
         model.transform.rotation=Quaternion.Euler(5.18f,83.73f,1.67f);
+
         var r=model.GetComponentInChildren<Renderer>();
         model.transform.localScale*=.23f/r.bounds.size.x;
         model.transform.position+=pos-r.bounds.center;
@@ -500,41 +518,373 @@ public sealed class AccessSampling : MonoBehaviour
         pickup.selectEntered.AddListener(e=>{if(stage20==2)stage20=3;});
         if(guide)Cue("Serum askısının önündeki tepsiden sondayı Grip ile seçin.");
     }
+    System.Collections.IEnumerator ReviewVitals(){
+        yield return new WaitForSeconds(3.3f);
+        if(output.IsCompleted){monitor.BeginReview();StartCoroutine(FinalTasks());}
+    }
+    public TaskMetricTracker output;
+    [Range(1,9)] public int outputSteps=3;
+    Transform connector,gauge,level;
+    Vector3 origin,port;
+    float motion;
+    int amount,entry;
+    TMP_Text digits;
+    GameObject controls;
+    Material gold,navy;
     void UpdateUrinary(){
         if(stage20==3){
             stage20=4;urinary.RecordSpecificMetric("Kit","Selected");
-            urinaryTool.gameObject.SetActive(false);
+            urinaryTool.GetComponent<Collider>().enabled=false;
+            origin=urinaryTool.position;motion=0;
             var target=Zone("Covered catheter target",new Vector3(1.42f,1.06f,2.31f),Vector3.one*.16f,true);
             bedTarget=target.transform;
             target.selectEntered.AddListener(e=>gripping=true);
             target.selectExited.AddListener(e=>gripping=false);
-            if(guide)Cue("Sonda seçildi. Örtüdeki hedefte Grip tuşunu basılı tutun.");
+            if(guide)Cue("Örtüdeki hedefte Grip'i tutun. Ardından hortumu torbaya bağlayın.");
         }
         if(stage20==4){
-            heldTime=gripping?heldTime+Time.deltaTime:0;
-            bedTarget.localScale=Vector3.one*(1-.35f*Mathf.Clamp01(heldTime));
+            motion=Mathf.Min(1,motion+Time.deltaTime/1.1f);
+            var rest=new Vector3(1.21f,1.025f,2.21f);
+            if(motion<1){
+                urinaryTool.position=Vector3.Lerp(origin,rest,Mathf.SmoothStep(0,1,motion))+Vector3.up*.17f*Mathf.Sin(Mathf.PI*motion);
+                return;
+            }
+            heldTime=Mathf.MoveTowards(heldTime,gripping?1:0,Time.deltaTime/1.35f);
+            urinaryTool.position=Vector3.Lerp(rest,new Vector3(1.29f,.98f,2.29f),Mathf.SmoothStep(0,1,heldTime));
             if(heldTime<1)return;
             stage20=5;bedTarget.gameObject.SetActive(false);
             urinary.RecordSpecificMetric("Placement","Simulated");
-            var b=drainage.bounds;
-            var link=Zone("Drain connection",b.center, b.size+Vector3.one*.09f,false);
-            bagTarget=link.transform;
-            Part(bagTarget,"Port",PrimitiveType.Sphere,Vector3.up*b.extents.y,Vector3.one*.055f,monitor.guideMaterial);
-            link.selectEntered.AddListener(e=>{if(stage20==5)stage20=6;});
-            if(guide)Cue("Yatak kenarındaki sarı drenaj torbasını Grip ile bağlayın.");
+            StartCoroutine(ExtendDrain());
         }
-        if(stage20==6){
-            stage20=7;bagTarget.gameObject.SetActive(false);
-            drain=new GameObject("Drainage tube").AddComponent<LineRenderer>();
-            drain.transform.SetParent(transform,false);drain.sharedMaterial=monitor.white;
-            drain.widthMultiplier=.008f;drain.numCornerVertices=6;
-            var b=drainage.bounds;
-            Vector3[] path={new Vector3(1.48f,.85f,2.04f),new Vector3(1.45f,.81f,1.92f),new Vector3(1.31f,.81f,1.83f),new Vector3(1.05f,.84f,1.83f),new Vector3(.88f,.83f,1.86f),new Vector3(.84f,.75f,1.89f),new Vector3(.85f,.53f,1.92f),b.center+Vector3.up*b.extents.y};
-            drain.positionCount=path.Length;drain.SetPositions(path);
-            urinary.RecordSpecificMetric("Drainage","Connected");
-            urinary.RegisterAttempt("CatheterAndBag",true);
-            Cue("Üriner kateter ve drenaj torbası bağlandı.");
-            Invoke(nameof(Hide),3f);
+    }
+    Vector3 PointOnTube(float t){
+        Vector3 a=new Vector3(1.28f,.977f,2.29f),b=new Vector3(.77f,.842f,1.93f);
+        if(t<.6f){
+            float s=t/.6f,u=1-s;
+            return u*u*u*a+3*u*u*s*new Vector3(1.09f,.949f,2.24f)+3*u*s*s*new Vector3(.88f,.915f,1.93f)+s*s*s*b;
+        }
+        float v=(t-.6f)/.4f,w=1-v;
+        return w*w*w*b+3*w*w*v*new Vector3(.593f,.704f,1.93f)+3*w*v*v*new Vector3(.708f,.38f,1.94f)+v*v*v*port;
+    }
+    void DrawDrain(float fraction){
+        for(int j=0;j<49;j++)drain.SetPosition(j,PointOnTube(fraction*j/48f));
+        connector.position=PointOnTube(fraction);
+        connector.up=(PointOnTube(Mathf.Max(0,fraction-.015f))-connector.position).normalized;
+    }
+    System.Collections.IEnumerator ExtendDrain(){
+        drain=new GameObject("Drainage tube").AddComponent<LineRenderer>();
+        drain.transform.SetParent(transform,false);drain.sharedMaterial=monitor.white;
+        drain.widthMultiplier=.011f;drain.numCornerVertices=4;drain.positionCount=49;
+        var bounds=drainage.bounds;
+        port=bounds.center+Vector3.up*(bounds.extents.y+.017f);
+        connector=new GameObject("Drain plug").transform;connector.SetParent(transform,false);
+        Part(connector,"Collar",PrimitiveType.Cylinder,Vector3.zero,new Vector3(.028f,.015f,.028f),monitor.blue);
+        Part(connector,"Tip",PrimitiveType.Cylinder,Vector3.down*.018f,new Vector3(.013f,.009f,.013f),monitor.white);
+        for(float t=0;t<1;t+=Time.deltaTime/1.55f){
+            DrawDrain(.005f+.82f*Mathf.SmoothStep(0,1,t));yield return null;
+        }
+        DrawDrain(.825f);
+        var link=Zone("Drain connection",bounds.center+Vector3.up*.045f,new Vector3(.17f,.34f,.21f),false);
+        bagTarget=link.transform;
+        Part(bagTarget,"Port",PrimitiveType.Sphere,port-bagTarget.position,Vector3.one*.054f,monitor.guideMaterial);
+        link.selectEntered.AddListener(e=>{if(stage20==6)stage20=7;});
+        stage20=6;
+        Cue("Yatağın yanında, aşağıdaki sarı torbayı Grip ile seçin.");
+        while(stage20==6)yield return null;
+        bagTarget.gameObject.SetActive(false);
+        for(float t=0;t<1;t+=Time.deltaTime/.75f){
+            DrawDrain(Mathf.Lerp(.825f,1,Mathf.SmoothStep(0,1,t)));yield return null;
+        }
+        DrawDrain(1);
+        urinary.RecordSpecificMetric("Drainage","Connected");
+        urinary.RegisterAttempt("CatheterAndBag",true);
+        Cue("Drenaj bağlandı. Torbadaki sıvı seviyesini izleyin.");
+        yield return new WaitForSeconds(1);
+        if(urinary.IsCompleted&&output)yield return Measure();
+    }
+    TMP_Text Mark(Transform parent,string s,float x,float y,float width,float h){
+        var o=new GameObject("Mark",typeof(RectTransform));
+        o.transform.SetParent(parent,false);o.transform.localPosition=new Vector3(x,y,-.006f);
+        o.transform.localScale=Vector3.one*.004f;
+        var label=o.AddComponent<TextMeshPro>();label.font=previous.readout.font;label.text=s;
+        label.rectTransform.sizeDelta=new Vector2(width,h)*250;label.alignment=TextAlignmentOptions.Center;
+        label.enableAutoSizing=true;label.fontSizeMin=9;label.fontSizeMax=56;return label;
+    }
+    Transform Block(Transform root,string n,float x,float y,float z,float w,float h,float d,Material m){
+        return Part(root,n,PrimitiveType.Cube,new Vector3(x,y,z),new Vector3(w,h,d),m).transform;
+    }
+    System.Collections.IEnumerator Measure(){
+        output.gameObject.SetActive(true);stage20=8;
+        amount=Mathf.Clamp(outputSteps,1,9)*10;
+        gold=new Material(monitor.white);gold.color=new Color(1,.65f,.09f);
+        navy=new Material(monitor.white);navy.color=new Color(.022f,.105f,.145f);
+        var b=drainage.bounds;
+        var read=Zone("Read output",b.center,new Vector3(.16f,.23f,.16f),false);
+        gauge=new GameObject("Graduated meter").transform;gauge.SetParent(transform,false);
+        gauge.position=b.center-Vector3.right*(b.extents.x+.008f);
+        gauge.rotation=Quaternion.Euler(0,90,0);
+        Block(gauge,"Scale",0,0,0,.103f,.181f,.006f,navy);
+        level=Block(gauge,"Amber level",-.023f,-.073f,-.004f,.042f,.001f,.002f,gold);
+        Mark(gauge,"mL",-.025f,.075f,.041f,.019f);
+        for(int j=0;j<=10;j++){
+            float y=-.073f+j*.0146f;
+            Block(gauge,"Tick",.004f,y,-.005f,.017f,.001f,.001f,monitor.white);
+            Mark(gauge,(j*10).ToString(),.03f,y,.032f,.0135f);
+        }
+        read.selectEntered.AddListener(e=>{if(stage20==9)stage20=10;});
+        for(float t=0;t<1;t+=Time.deltaTime/5f){
+            FillLevel(Mathf.SmoothStep(0,1,t));yield return null;
+        }
+        FillLevel(1);stage20=9;
+        Cue("21 • Yakından okumak için torbayı Grip ile seçin.");
+        while(stage20==9)yield return null;
+        output.RegisterFirstAction();read.gameObject.SetActive(false);
+        previous.card.SetActive(false);
+        var copy=Instantiate(gauge,transform);copy.name="Meter close-up";
+        var direction=Vector3.ProjectOnPlane(previous.eye.forward,Vector3.up).normalized;
+        if(direction.sqrMagnitude<.01f)direction=Vector3.forward;
+        var rot=Quaternion.LookRotation(direction)*Quaternion.Euler(14,0,0);
+        Vector3 pos=previous.eye.position+rot*Vector3.forward*.61f;
+        for(float t=0;t<1;t+=Time.deltaTime/.5f){
+            copy.SetPositionAndRotation(Vector3.Lerp(gauge.position,pos,t),Quaternion.Slerp(gauge.rotation,rot,t));
+            yield return null;
+        }
+        copy.SetPositionAndRotation(pos,rot);
+        controls=copy.gameObject;
+        Block(copy,"Record",.125f,0,0,.142f,.181f,.006f,navy);
+        digits=Mark(copy,"0 mL",.125f,.056f,.12f,.039f);
+        MeterKey(copy,"-10",.091f,.003f,.058f,()=>Adjust(-10));
+        MeterKey(copy,"+10",.159f,.003f,.058f,()=>Adjust(10));
+        MeterKey(copy,"Kaydet",.125f,-.054f,.126f,SaveOutput);
+        stage20=11;
+        if(guide)Cue("Ölçeği okuyun. Grip ile miktarı ayarlayıp kaydedin.");
+    }
+    void FillLevel(float t){
+        float h=Mathf.Max(.0001f,.146f*amount/100f*t);
+        level.localScale=new Vector3(.042f,h,.002f);
+        level.localPosition=new Vector3(-.023f,-.073f+h*.5f,-.004f);
+    }
+    void MeterKey(Transform root,string s,float x,float y,float width,Action action){
+        var key=Block(root,s,x,y,-.009f,width,.042f,.01f,monitor.blue);
+        key.GetComponent<Collider>().enabled=true;
+        key.gameObject.AddComponent<XRSimpleInteractable>().selectEntered.AddListener(e=>{if(stage20==11)action();});
+        var l=Mark(root,s,x,y,width-.004f,.036f);
+        l.transform.localPosition+=Vector3.back*.009f;
+    }
+    void Adjust(int delta){
+        entry=Mathf.Clamp(entry+delta,0,100);digits.text=entry+" mL";
+    }
+    void SaveOutput(){
+        bool ok=entry==amount;
+        output.RecordSpecificMetric("ObservedML",amount.ToString());
+        output.RecordSpecificMetric("EnteredML",entry.ToString());
+        output.RegisterAttempt(entry+" mL",ok,ok?"":"ReadingMismatch");
+        if(!ok&&!exam){Cue("Ölçeği tekrar okuyun.");return;}
+        if(!ok)output.CompleteTask(false);
+        stage20=12;controls.SetActive(false);
+        StartCoroutine(ReviewVitals());
+        Cue(feedback&&!ok?"Ölçüm hatalı kaydedildi.":"İdrar takibi kaydedildi.");
+        Invoke(nameof(Hide),3);
+    }
+    public FundusFlow repeatMassage;
+    public TaskMetricTracker transfusion,warmth;
+    Material red,cloth;
+    Mesh cover;
+    int finalStep;
+    Transform unit;
+    LineRenderer tubing;
+    Vector3 outlet24;
+    int side24;
+    System.Collections.IEnumerator FinalTasks(){
+        while(!monitor.review.IsCompleted)yield return null;
+        yield return new WaitForSeconds(3.2f);
+        repeatMassage.BeginTask23();
+        while(!repeatMassage.continuation.IsCompleted)yield return null;
+        yield return new WaitForSeconds(3.2f);
+        transfusion.gameObject.SetActive(true);
+        title.text="24   /   Kan transfüzyonu";
+        instruction.text="Hekim istemi • Kan transfüzyonunu başlatın.";
+        orderButton.onClick.RemoveAllListeners();
+        orderButton.onClick.AddListener(()=>{if(finalStep==0)finalStep=1;});
+        orderButton.GetComponentInChildren<TMP_Text>().text="İstemi okudum";
+        Show("Temsili uygulama");
+        while(finalStep==0)yield return null;
+        ui.gameObject.SetActive(false);transfusion.RegisterFirstAction();
+        red=new Material(monitor.white);red.color=new Color(.49f,.018f,.052f);
+        Vector3 shelf=GameObject.Find("Tray").GetComponent<Renderer>().bounds.center+Vector3.up*.05f;
+        var pick=Zone("Blood unit",shelf,new Vector3(.16f,.096f,.23f),false);
+        unit=pick.transform;unit.rotation=Quaternion.Euler(90,0,0);
+        pick.GetComponent<BoxCollider>().size=new Vector3(.16f,.23f,.09f);
+        Block(unit,"Seal",0,0,0,.133f,.214f,.032f,monitor.white);
+        Block(unit,"Blood",0,0,-.01f,.122f,.189f,.033f,red);
+        Block(unit,"Label",0,.018f,-.027f,.109f,.061f,.003f,navy);
+        var tag=Mark(unit,"KAN",0,.018f,.10f,.044f);tag.transform.localPosition+=Vector3.back*.024f;
+        pick.selectEntered.AddListener(e=>{if(finalStep==1)finalStep=2;});
+        Cue("Tepsideki kan torbasını Grip ile alın.");
+        while(finalStep==1)yield return null;
+        pick.GetComponent<Collider>().enabled=false;
+        var hook=pole.bounds.center;hook.y=pole.bounds.max.y-.025f;
+        var end=hook+new Vector3(-.125f,-.107f,0);
+        Block(transform,"Blood hook",hook.x-.064f-transform.position.x,hook.y-transform.position.y,hook.z-transform.position.z,.14f,.01f,.01f,monitor.white);
+        for(float t=0;t<1;t+=Time.deltaTime/2.1f){
+            float u=Mathf.SmoothStep(0,1,t);
+            float lift=Mathf.Sin(u*Mathf.PI);
+            unit.SetPositionAndRotation(Vector3.Lerp(shelf,end,u)+new Vector3(-.08f,.11f,-.13f)*lift,Quaternion.Euler(90*(1-Mathf.SmoothStep(0,1,u)),0,5*lift));
+        }
+        unit.SetPositionAndRotation(end,Quaternion.identity);
+        outlet24=end-Vector3.up*.174f;
+        side24=lineSide==0?1:0;
+        var port24=Zone("Blood access",ports[side24].position,Vector3.one*.145f,true);
+        port24.selectEntered.AddListener(e=>{if(finalStep==2)finalStep=3;});
+        Cue("İşaretli damar yolunu Grip ile seçin.");
+        while(finalStep==2){port24.transform.position=ports[side24].position+ports[side24].up*.04f;yield return null;}
+        port24.gameObject.SetActive(false);
+        transfusion.RecordSpecificMetric("Side",side24==0?"Right":"Left");
+        tubing=new GameObject("Blood line").AddComponent<LineRenderer>();
+        tubing.transform.SetParent(transform,false);tubing.widthMultiplier=.006f;tubing.positionCount=40;tubing.sharedMaterial=monitor.white;
+        tubing.numCornerVertices=4;tubing.numCapVertices=4;
+        Part(unit,"Outlet",PrimitiveType.Cylinder,Vector3.down*.117f,new Vector3(.016f,.014f,.016f),monitor.white);
+        chamberGlass=new Material(bagTemplate.GetComponent<Renderer>().sharedMaterial);
+        chamberGlass.SetTexture("_BaseMap",Texture2D.whiteTexture);
+        chamberGlass.color=new Color(.8f,.95f,1,.2f);
+        Part(unit,"Chamber",PrimitiveType.Cylinder,Vector3.down*.151f,new Vector3(.021f,.023f,.021f),chamberGlass);
+        Part(unit,"Reservoir",PrimitiveType.Cylinder,Vector3.down*.166f,new Vector3(.017f,.008f,.017f),red);
+        var pulseDrop=Part(unit,"Drop",PrimitiveType.Sphere,new Vector3(0,-.135f,-.011f),Vector3.one*.007f,red);
+        pulseDrop.SetActive(false);
+        var valve=Zone("Start blood",outlet24+Vector3.up*.02f,Vector3.one*.125f,true);
+        valve.selectEntered.AddListener(e=>{if(finalStep==3)finalStep=4;});
+        Cue("Akışı başlatmak için torbanın altındaki hedefi Grip ile seçin.");
+        while(finalStep==3)yield return null;
+        valve.gameObject.SetActive(false);
+        var flow=Instantiate(tubing,transform);flow.sharedMaterial=red;flow.widthMultiplier=.0068f;
+        pulseDrop.SetActive(true);bloodDrop=pulseDrop.transform;flowStart=Time.time;
+        for(float t=0;t<1;t+=Time.deltaTime/5f){
+            float x=Mathf.SmoothStep(0,39,t);int k=Mathf.Min(38,(int)x);
+            flow.positionCount=k+2;
+            for(int j=0;j<=k;j++)flow.SetPosition(j,tubing.GetPosition(j));
+            flow.SetPosition(k+1,Vector3.Lerp(tubing.GetPosition(k),tubing.GetPosition(k+1),x-k));
+
+            yield return null;
+        }
+        Destroy(flow.gameObject);tubing.sharedMaterial=red;
+        transfusion.RegisterAttempt("BloodFlow",true);
+        if(!transfusion.IsCompleted)yield break;
+        Cue("Kan transfüzyonu başladı.");yield return new WaitForSeconds(3);
+        warmth.gameObject.SetActive(true);
+        cloth=new Material(monitor.white);cloth.color=new Color(.46f,.76f,.79f);
+        var folded=Zone("Folded blanket",new Vector3(1.49f,.98f,1.42f),new Vector3(.85f,.16f,.22f),false);
+        for(int j=0;j<3;j++)Block(folded.transform,"Fold",0,j*.026f,0,.85f,.024f,.2f,j==1?monitor.white:cloth);
+        folded.selectEntered.AddListener(e=>{if(finalStep==4)finalStep=5;});
+        Cue("25 • Yatağın ayak ucundaki pikeyi Grip ile alın.");
+        while(finalStep==4)yield return null;
+        warmth.RegisterFirstAction();folded.gameObject.SetActive(false);
+        var obj=new GameObject("Patient blanket");obj.transform.SetParent(transform,true);
+        cover=new Mesh();obj.AddComponent<MeshFilter>().sharedMesh=cover;
+        obj.AddComponent<MeshRenderer>().sharedMaterial=cloth;
+        var vertices=new Vector3[33*49];var tris=new int[32*48*6];int n=0;
+        for(int z=0;z<48;z++)for(int x=0;x<32;x++){
+            int p=z*33+x;tris[n++]=p;tris[n++]=p+33;tris[n++]=p+1;tris[n++]=p+1;tris[n++]=p+33;tris[n++]=p+34;
+        }
+        cover.vertices=vertices;cover.triangles=tris;
+        var edge=Zone("Blanket edge",Vector3.zero,new Vector3(.86f,.15f,.15f),true);
+        bool pull=false;edge.selectEntered.AddListener(e=>pull=true);edge.selectExited.AddListener(e=>pull=false);
+        Cue("Pikenin turkuaz işaretli kenarında Grip'i basılı tutun.");
+        float opened=0;
+        do{
+            if(pull)opened=Mathf.Min(1,opened+Time.deltaTime/2);
+            float length=.22f+1.42f*Mathf.SmoothStep(0,1,opened);
+            for(int z=0;z<=48;z++)for(int x=0;x<=32;x++){
+                float dx=(x-16)*.034f,ypos=1.26f+length*z/48;
+                float y=1.015f+.178f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.65f,2.32f,ypos));
+                y-=.30f*Mathf.Pow(Mathf.Abs(dx)/.544f,4);
+                y+=.012f*Mathf.Sin(39*dx+2*ypos)+.008f*Mathf.Cos(27*ypos+dx*7);
+                vertices[z*33+x]=new Vector3(1.5f+dx,y,ypos);
+            }
+            cover.vertices=vertices;cover.RecalculateNormals();cover.RecalculateBounds();
+            edge.transform.position=vertices[48*33+11]+Vector3.up*.026f;
+            yield return null;
+        }while(opened<1);
+        edge.gameObject.SetActive(false);
+        warmth.RegisterAttempt("Covered",true);
+        Cue("Pike örtüldü. Vücut ısısı korundu. Senaryo tamamlandı.");
+        yield return new WaitForSeconds(2);Results();
+    }
+    void FollowBlood(){
+        var to=ports[side24].TransformPoint(new Vector3(.016f,.026f,0));
+        for(int i=0;i<40;i++){
+            float t=i/39f,u=1-t;
+            tubing.SetPosition(i,u*u*u*outlet24+3*u*u*t*(outlet24-Vector3.up*.45f)+3*u*t*t*(to+Vector3.up*.3f)+t*t*t*to);
+        }
+    }
+    readonly int[] ids={1,2,3,4,5,6,7,8,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25};
+    readonly string[] namesEnd={"Tanışma","Kimlik doğrulama","İşlemi açıklama","Mahremiyet","Kanama değerlendirmesi","Yardım çağrısı","Fundus teması","Fundus değerlendirmesi","Fundus masajı","Hava yolu","Oksijen","Monitör bağlantısı","Vital bulgular","Damar yolu","Kan örnekleri","IV sıvı","Uterotonik","Üriner kateter","İdrar takibi","Tekrar ölçüm","Masaja devam","Kan transfüzyonu","Vücut ısısı"};
+    TaskResultRecord[] rows=new TaskResultRecord[26];
+    TMP_Text[,] cells=new TMP_Text[6,5];
+    TMP_Text pager;
+    Button back,next;
+    int page;
+    void Results(){
+        var guidance=FindFirstObjectByType<WardGuidance>();
+        if(guidance)guidance.FinishGuidance();
+        previous.card.SetActive(false);
+        bool test=ScenarioStartController.IsTestMode;
+        string source=test?"Test modu • Veritabanına yazılmadı":"SQLite • Oturum "+ScenarioStartController.ActiveExperimentId;
+        if(test){
+            foreach(var tracker in FindObjectsByType<TaskMetricTracker>(FindObjectsInactive.Include,FindObjectsSortMode.None)){
+                var r=tracker.TestResult;if(r!=null&&r.TaskId>0&&r.TaskId<=25)rows[r.TaskId]=r;
+            }
+        }else try{
+            foreach(var r in ExperimentDatabase.GetTaskResults(ScenarioStartController.ActiveExperimentId))
+                if(r.TaskId>0&&r.TaskId<=25&&(rows[r.TaskId]==null||rows[r.TaskId].Id<r.Id))rows[r.TaskId]=r;
+        }catch(Exception err){source="Kayıtlar okunamadı";Debug.LogWarning(err.Message);}
+        int count=0,score=0,first=0,tries=0,extra=0;
+        double duration=0;
+        foreach(int id in ids){
+            var r=rows[id];if(r==null||!r.Completed)continue;
+            count++;score+=r.Score;tries+=r.AttemptCount;extra+=r.IrrelevantActionCount;
+            if(r.FirstAttemptCorrect)first++;duration+=r.TaskDurationSeconds;
+        }
+        ui=Panel(transform,"Session results",960,756,true);ui.localScale=Vector3.one*.00079f;
+        Text(ui,"Senaryo sonuçları",0,328,910,36).color=mint;
+        Text(ui,source+"   •   "+count+" / 23 kayıt   •   8–10 birlikte puanlanır",0,280,935,21);
+        string[] stats={"Puan","İlk denemede doğru","Deneme","Görev süreleri toplamı"};
+        string[] nums={count>0?score+" / "+count:"—",first.ToString(),tries.ToString(),TimeSpan.FromSeconds(duration).ToString(@"hh\:mm\:ss")};
+        for(int i=0;i<4;i++){
+            float x=(i-1.5f)*226;
+            var tile=Rect(ui,"Stat",x,199,216,90);var bg=tile.gameObject.AddComponent<Image>();bg.raycastTarget=false;bg.color=new Color32(23,64,79,255);
+            Text(tile,stats[i],0,19,212,18);Text(tile,nums[i],0,-14,210,30).color=mint;
+        }
+        string[] columns={"Görev","Puan","Deneme","Süre","Sonuç"};
+        float[] xPos={-252,-6,111,232,371},width={392,80,120,112,150};
+        for(int j=0;j<5;j++){
+            var h=Text(ui,columns[j],xPos[j],116,width[j],21);h.color=mint;
+            if(j==0)h.alignment=TextAlignmentOptions.Left;
+            for(int i=0;i<6;i++){
+                var c=Text(ui,"",xPos[j],65-48*i,width[j],23);cells[i,j]=c;
+                if(j==0)c.alignment=TextAlignmentOptions.Left;
+            }
+        }
+        Text(ui,"Görev dışı etkileşimler   "+extra+"     •     Eksik kayıtlar puana dahil edilmez.",0,-226,910,20);
+        back=Key(ui,"Önceki",-295,-304,225,66,()=>ShowResults(page-1));
+        next=Key(ui,"Sonraki",295,-304,225,66,()=>ShowResults(page+1));
+        pager=Text(ui,"",0,-304,210,24);
+        ShowResults(0);Place();
+    }
+    void ShowResults(int n){
+        page=Mathf.Clamp(n,0,3);pager.text=(page+1)+" / 4";
+        back.interactable=page>0;next.interactable=page<3;
+        for(int i=0;i<6;i++){
+            int k=page*6+i;
+            for(int j=0;j<5;j++)cells[i,j].text="";
+            if(k>=ids.Length)continue;
+            int id=ids[k];var r=rows[id];
+            cells[i,0].text=(id==8?"08–10":id.ToString("00"))+"   "+namesEnd[k];
+            bool ok=r!=null&&r.Completed;
+            cells[i,1].text=ok?r.Score.ToString():"—";
+            cells[i,2].text=ok?r.AttemptCount.ToString():"—";
+            cells[i,3].text=ok?r.TaskDurationSeconds.ToString("0.0")+" sn":"—";
+            cells[i,4].text=!ok?"Kayıt yok":r.TechnicalFlag?"Teknik":r.FinalCorrect?"Doğru":"Hatalı";
+            cells[i,4].color=ok&&r.FinalCorrect&&!r.TechnicalFlag?mint:new Color32(255,192,128,255);
         }
     }
 }
