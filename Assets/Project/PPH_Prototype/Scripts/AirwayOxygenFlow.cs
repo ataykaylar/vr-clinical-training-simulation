@@ -200,7 +200,9 @@ public sealed class AirwayOxygenFlow : MonoBehaviour
         flowPanel.SetActive(false);
         Hint(ok?"Maske yerleştirildi. Oksijen debisi: "+rate+" L/dk":"Debi senaryodaki aralığın dışında.",true);
         since=Time.time;
+        Invoke(nameof(EndFeedback),3f);
     }
+    void EndFeedback()=>card.SetActive(false);
     void DrawHose()
     {
         var a=outlet.position;
@@ -251,7 +253,6 @@ public sealed class AirwayOxygenFlow : MonoBehaviour
         {
             mask.transform.SetPositionAndRotation(Face,FitRotation);
             if(phase==Phase.Flow)SetPanel(false);
-            else if(Time.time-since>3 && card.activeSelf)card.SetActive(false);
         }
         DrawHose();
     }
