@@ -91,7 +91,7 @@ public sealed class AccessSampling : MonoBehaviour
         access.gameObject.SetActive(true);
         ui=Panel(transform,"Damar yolu ve örnekler",800,580,true);ui.localScale=Vector3.one*.00079f;
         title=Text(ui,"Damar yolu   0 / 2",0,231,750,34);title.color=mint;
-        instruction=Text(ui,"İntraket seçin. Koldaki hedefi Grip ile tutun.",0,160,758,22);
+        instruction=Text(ui,"İntraket seçin. Koldaki hedefi tetik veya Grip ile tutun.",0,160,758,22);
         for(int j=0;j<7;j++)
         {
             int id=j;
@@ -133,7 +133,7 @@ public sealed class AccessSampling : MonoBehaviour
         picked=id;(collecting?samples:access).RegisterFirstAction();
         ui.gameObject.SetActive(false);
         foreach(var site in sites)site.gameObject.SetActive(true);
-        previous.hint.text=names[id]+(collecting?" tüp • Bir bağlantıyı Grip ile seçin.":" intraket • Boş bir hedefi Grip ile seçin.");
+        previous.hint.text=names[id]+(collecting?" tüp • Bir bağlantıyı tetik veya Grip ile seçin.":" intraket • Boş bir hedefi tetik veya Grip ile seçin.");
         previous.card.SetActive(guide);
     }
     void Show(string msg)
@@ -315,7 +315,7 @@ public sealed class AccessSampling : MonoBehaviour
         choices.gameObject.SetActive(false);
         ui.gameObject.SetActive(false);
         foreach(var site in sites)site.gameObject.SetActive(true);
-        previous.hint.text=fluids[id]+" · Damar yollarından birini Grip ile seçin.";
+        previous.hint.text=fluids[id]+" · Damar yollarından birini tetik veya Grip ile seçin.";
         previous.card.SetActive(guide);
         var bag=Instantiate(bagTemplate,transform);
         bag.name="IV fluid bag";
@@ -455,6 +455,27 @@ public sealed class AccessSampling : MonoBehaviour
     int stage20;
     bool gripping;
     float heldTime;
+    LineRenderer placementArc;
+    void Prompt(string message){
+        if(!guide){Hide();return;}
+        Cue(message);
+    }
+    LineRenderer ProgressArc(Transform parent){
+        var ring=new GameObject("Hold progress").AddComponent<LineRenderer>();
+        ring.transform.SetParent(parent,false);ring.useWorldSpace=false;
+        ring.sharedMaterial=monitor.guideMaterial;ring.widthMultiplier=.006f;
+        ring.numCapVertices=4;ring.positionCount=0;
+        return ring;
+    }
+    void DrawProgress(LineRenderer ring,float fraction){
+        int count=1+Mathf.RoundToInt(48*Mathf.Clamp01(fraction));
+        ring.positionCount=count<2?0:count;
+        if(count<2)return;
+        for(int i=0;i<count;i++){
+            float a=i*Mathf.PI/24;
+            ring.SetPosition(i,new Vector3(.062f*Mathf.Sin(a),.009f,.062f*Mathf.Cos(a)));
+        }
+    }
     void Cue(string msg){
         CancelInvoke(nameof(Hide));
         previous.hint.text=msg;
@@ -516,7 +537,7 @@ public sealed class AccessSampling : MonoBehaviour
         model.transform.position+=pos-r.bounds.center;
         foreach(var c in model.GetComponentsInChildren<Collider>())c.enabled=false;
         pickup.selectEntered.AddListener(e=>{if(stage20==2)stage20=3;});
-        if(guide)Cue("Serum askısının önündeki tepsiden sondayı Grip ile seçin.");
+        if(guide)Cue("Serum askısının önündeki tepsiden sondayı tetik veya Grip ile seçin.");
     }
     System.Collections.IEnumerator ReviewVitals(){
         yield return new WaitForSeconds(3.3f);
@@ -537,10 +558,10 @@ public sealed class AccessSampling : MonoBehaviour
             urinaryTool.GetComponent<Collider>().enabled=false;
             origin=urinaryTool.position;motion=0;
             var target=Zone("Covered catheter target",new Vector3(1.42f,1.06f,2.31f),Vector3.one*.16f,true);
-            bedTarget=target.transform;
+            bedTarget=target.transform;placementArc=ProgressArc(bedTarget);
             target.selectEntered.AddListener(e=>gripping=true);
             target.selectExited.AddListener(e=>gripping=false);
-            if(guide)Cue("Örtüdeki hedefte Grip'i tutun. Ardından hortumu torbaya bağlayın.");
+            if(guide)Cue("Örtüdeki hedefte tetik veya Grip tuşunu tutun. Ardından hortumu torbaya bağlayın.");
         }
         if(stage20==4){
             motion=Mathf.Min(1,motion+Time.deltaTime/1.1f);
@@ -550,6 +571,7 @@ public sealed class AccessSampling : MonoBehaviour
                 return;
             }
             heldTime=Mathf.MoveTowards(heldTime,gripping?1:0,Time.deltaTime/1.35f);
+            DrawProgress(placementArc,heldTime);
             urinaryTool.position=Vector3.Lerp(rest,new Vector3(1.29f,.98f,2.29f),Mathf.SmoothStep(0,1,heldTime));
             if(heldTime<1)return;
             stage20=5;bedTarget.gameObject.SetActive(false);
@@ -589,7 +611,7 @@ public sealed class AccessSampling : MonoBehaviour
         Part(bagTarget,"Port",PrimitiveType.Sphere,port-bagTarget.position,Vector3.one*.054f,monitor.guideMaterial);
         link.selectEntered.AddListener(e=>{if(stage20==6)stage20=7;});
         stage20=6;
-        Cue("Yatağın yanında, aşağıdaki sarı torbayı Grip ile seçin.");
+        Cue("Yatağın yanında, aşağıdaki sarı torbayı tetik veya Grip ile seçin.");
         while(stage20==6)yield return null;
         bagTarget.gameObject.SetActive(false);
         for(float t=0;t<1;t+=Time.deltaTime/.75f){
@@ -636,7 +658,7 @@ public sealed class AccessSampling : MonoBehaviour
             FillLevel(Mathf.SmoothStep(0,1,t));yield return null;
         }
         FillLevel(1);stage20=9;
-        Cue("21 • Yakından okumak için torbayı Grip ile seçin.");
+        Cue("21 • Yakından okumak için torbayı tetik veya Grip ile seçin.");
         while(stage20==9)yield return null;
         output.RegisterFirstAction();read.gameObject.SetActive(false);
         previous.card.SetActive(false);
@@ -657,7 +679,7 @@ public sealed class AccessSampling : MonoBehaviour
         MeterKey(copy,"+10",.159f,.003f,.058f,()=>Adjust(10));
         MeterKey(copy,"Kaydet",.125f,-.054f,.126f,SaveOutput);
         stage20=11;
-        if(guide)Cue("Ölçeği okuyun. Grip ile miktarı ayarlayıp kaydedin.");
+        if(guide)Cue("Ölçeği okuyun. Tetik veya Grip ile miktarı ayarlayıp kaydedin.");
     }
     void FillLevel(float t){
         float h=Mathf.Max(.0001f,.146f*amount/100f*t);
@@ -711,23 +733,30 @@ public sealed class AccessSampling : MonoBehaviour
         orderButton.onClick.RemoveAllListeners();
         orderButton.onClick.AddListener(()=>{if(finalStep==0)finalStep=1;});
         orderButton.GetComponentInChildren<TMP_Text>().text="İstemi okudum";
-        Show("Temsili uygulama");
+        CancelInvoke(nameof(Hide));Hide();
+        Show("İstemi onayladıktan sonra kan torbasını tepsiden alın.");
         while(finalStep==0)yield return null;
+        transfusion.RegisterFirstAction();
+        orderButton.interactable=false;
+        yield return PanelEase.Install(ui).FadeOut();
+        ui.gameObject.SetActive(false);
         red=new Material(monitor.white);red.color=new Color(.77f,.021f,.044f);
         red.EnableKeyword("_EMISSION");red.SetColor("_EmissionColor",new Color(.15f,.001f,.002f));
-        red=new Material(monitor.white);red.color=new Color(.49f,.018f,.052f);
         Vector3 shelf=GameObject.Find("Tray").GetComponent<Renderer>().bounds.center+Vector3.up*.05f;
         var pick=Zone("Blood unit",shelf,new Vector3(.16f,.096f,.23f),false);
         unit=pick.transform;unit.rotation=Quaternion.Euler(90,0,0);
         pick.GetComponent<BoxCollider>().size=new Vector3(.16f,.23f,.09f);
-        Block(unit,"Seal",0,0,0,.133f,.214f,.032f,monitor.white);
-        Block(unit,"Blood",0,0,-.01f,.122f,.189f,.033f,red);
-        Block(unit,"Label",0,.018f,-.027f,.109f,.061f,.003f,navy);
-        var tag=Mark(unit,"KAN",0,.018f,.10f,.044f);tag.transform.localPosition+=Vector3.back*.024f;
+        Block(unit,"Seal",0,0,0,.133f,.214f,.025f,monitor.white);
+        var bagFill=Block(unit,"Blood",0,-.005f,-.006f,.122f,.175f,.033f,red);
+        Block(unit,"Label",0,.019f,-.024f,.104f,.057f,.003f,navy);
+        var tag=Mark(unit,"KAN",0,.019f,.1f,.04f);tag.transform.localPosition+=Vector3.back*.022f;
+        for(int i=0;i<5;i++)
+            Block(unit,"Scale",-.044f,-.022f-i*.014f,-.024f,i%2==0?.02f:.011f,.0016f,.001f,monitor.white);
+        Block(unit,"Hanger",0,.094f,-.015f,.031f,.008f,.004f,navy);
         pick.selectEntered.AddListener(e=>{if(finalStep==1)finalStep=2;});
-        Cue("Tepsideki kan torbasını Grip ile alın.");
+        Prompt("Tepsideki kan torbasını tetik veya Grip ile alın.");
         while(finalStep==1)yield return null;
-        pick.GetComponent<Collider>().enabled=false;
+        Hide();pick.GetComponent<Collider>().enabled=false;
         var hook=pole.bounds.center;hook.y=pole.bounds.max.y-.025f;
         var end=hook+new Vector3(-.125f,-.107f,0);
         Block(transform,"Blood hook",hook.x-.064f-transform.position.x,hook.y-transform.position.y,hook.z-transform.position.z,.14f,.01f,.01f,monitor.white);
@@ -735,15 +764,16 @@ public sealed class AccessSampling : MonoBehaviour
             float u=Mathf.SmoothStep(0,1,t);
             float lift=Mathf.Sin(u*Mathf.PI);
             unit.SetPositionAndRotation(Vector3.Lerp(shelf,end,u)+new Vector3(-.08f,.11f,-.13f)*lift,Quaternion.Euler(90*(1-Mathf.SmoothStep(0,1,u)),0,5*lift));
+            yield return null;
         }
         unit.SetPositionAndRotation(end,Quaternion.identity);
         outlet24=end-Vector3.up*.174f;
         side24=lineSide==0?1:0;
         var port24=Zone("Blood access",ports[side24].position,Vector3.one*.145f,true);
         port24.selectEntered.AddListener(e=>{if(finalStep==2)finalStep=3;});
-        Cue("İşaretli damar yolunu Grip ile seçin.");
+        Prompt("İşaretli damar yolunu tetik veya Grip ile seçin.");
         while(finalStep==2){port24.transform.position=ports[side24].position+ports[side24].up*.04f;yield return null;}
-        port24.gameObject.SetActive(false);
+        Hide();port24.gameObject.SetActive(false);
         transfusion.RecordSpecificMetric("Side",side24==0?"Right":"Left");
         tubing=new GameObject("Blood line").AddComponent<LineRenderer>();
         tubing.transform.SetParent(transform,false);tubing.widthMultiplier=.006f;tubing.positionCount=40;tubing.sharedMaterial=monitor.white;
@@ -766,26 +796,30 @@ public sealed class AccessSampling : MonoBehaviour
         pulseDrop.SetActive(false);
         var valve=Zone("Start blood",outlet24+Vector3.up*.02f,Vector3.one*.125f,true);
         valve.selectEntered.AddListener(e=>{if(finalStep==3)finalStep=4;});
-        Cue("Akışı başlatmak için torbanın altındaki hedefi Grip ile seçin.");
+        Prompt("Torbanın altındaki turkuaz hedefi seçerek akışı başlatın.");
         while(finalStep==3)yield return null;
-        valve.gameObject.SetActive(false);
+        Hide();valve.gameObject.SetActive(false);
 
         pulseDrop.SetActive(true);bloodDrop=pulseDrop.transform;flowStart=Time.time;
         for(float t=0;t<1;t+=Time.deltaTime/5f){
             bloodTube.fraction=Mathf.Clamp01(t);
+            float loss=.007f*t;
+            bagFill.localScale=new Vector3(.122f,.175f-loss,.033f);
+            bagFill.localPosition=new Vector3(0,-.005f-loss*.5f,-.006f);
 
             yield return null;
         }
         bloodTube.fraction=1;
         transfusion.RegisterAttempt("BloodFlow",true);
         if(!transfusion.IsCompleted)yield break;
-        Cue("Kan transfüzyonu başladı.");yield return new WaitForSeconds(3);
+        if(feedback)Cue("Kan transfüzyonu başladı.");
+        yield return new WaitForSeconds(2);Hide();
         warmth.gameObject.SetActive(true);
         cloth=new Material(monitor.white);cloth.color=new Color(.46f,.76f,.79f);
         var folded=Zone("Folded blanket",new Vector3(1.49f,.98f,1.42f),new Vector3(.85f,.16f,.22f),false);
         for(int j=0;j<3;j++)Block(folded.transform,"Fold",0,j*.026f,0,.85f,.024f,.2f,j==1?monitor.white:cloth);
         folded.selectEntered.AddListener(e=>{if(finalStep==4)finalStep=5;});
-        Cue("25 • Yatağın ayak ucundaki pikeyi Grip ile alın.");
+        Prompt("Yatağın ayak ucundaki pikeyi tetik veya Grip ile alın.");
         while(finalStep==4)yield return null;
         warmth.RegisterFirstAction();folded.gameObject.SetActive(false);
         var obj=new GameObject("Patient blanket");obj.transform.SetParent(transform,true);
@@ -798,10 +832,12 @@ public sealed class AccessSampling : MonoBehaviour
         cover.vertices=vertices;cover.triangles=tris;
         var edge=Zone("Blanket edge",Vector3.zero,new Vector3(.86f,.15f,.15f),true);
         bool pull=false;edge.selectEntered.AddListener(e=>pull=true);edge.selectExited.AddListener(e=>pull=false);
-        Cue("Pikenin turkuaz işaretli kenarında Grip'i basılı tutun.");
+        Prompt("Turkuaz kenarda tetik veya Grip tuşunu basılı tutun.");
+        var ring=ProgressArc(edge.transform);
         float opened=0;
         do{
             if(pull)opened=Mathf.Min(1,opened+Time.deltaTime/2);
+            DrawProgress(ring,opened);
             float length=.22f+1.42f*Mathf.SmoothStep(0,1,opened);
             for(int z=0;z<=48;z++)for(int x=0;x<=32;x++){
                 float dx=(x-16)*.034f,ypos=1.26f+length*z/48;
@@ -814,7 +850,7 @@ public sealed class AccessSampling : MonoBehaviour
             edge.transform.position=vertices[48*33+11]+Vector3.up*.026f;
             yield return null;
         }while(opened<1);
-        edge.gameObject.SetActive(false);
+        Hide();edge.gameObject.SetActive(false);
         warmth.RegisterAttempt("Covered",true);
         Cue("Pike örtüldü. Vücut ısısı korundu. Senaryo tamamlandı.");
         yield return new WaitForSeconds(2);Results();
@@ -836,6 +872,7 @@ public sealed class AccessSampling : MonoBehaviour
     int page;
     void Results(){
         var guidance=FindFirstObjectByType<WardGuidance>();
+        if(ui)ui.gameObject.SetActive(false);
         if(guidance)guidance.FinishGuidance();
         previous.card.SetActive(false);
         bool test=ScenarioStartController.IsTestMode;
@@ -865,6 +902,10 @@ public sealed class AccessSampling : MonoBehaviour
             var tile=Rect(ui,"Stat",x,199,216,90);var bg=tile.gameObject.AddComponent<Image>();bg.raycastTarget=false;bg.color=new Color32(23,64,79,255);
             Text(tile,stats[i],0,19,212,18);Text(tile,nums[i],0,-14,210,30).color=mint;
         }
+        for(int i=0;i<6;i+=2){
+            var stripe=Rect(ui,"Row",0,65-48*i,908,46).gameObject.AddComponent<Image>();
+            stripe.raycastTarget=false;stripe.color=new Color32(255,255,255,12);
+        }
         string[] columns={"Görev","Puan","Deneme","Süre","Sonuç"};
         float[] xPos={-252,-6,111,232,371},width={392,80,120,112,150};
         for(int j=0;j<5;j++){
@@ -876,26 +917,39 @@ public sealed class AccessSampling : MonoBehaviour
             }
         }
         Text(ui,"Görev dışı etkileşimler   "+extra+"     •     Eksik kayıtlar puana dahil edilmez.",0,-226,910,20);
-        back=Key(ui,"Önceki",-295,-304,225,66,()=>ShowResults(page-1));
-        next=Key(ui,"Sonraki",295,-304,225,66,()=>ShowResults(page+1));
-        pager=Text(ui,"",0,-304,210,24);
+        back=Key(ui,"Önceki",-366,-304,166,66,()=>ShowResults(page-1));
+        next=Key(ui,"Sonraki",366,-304,166,66,()=>ShowResults(page+1));
+        pager=Text(ui,"",-175,-304,166,24);
+        filter=Key(ui,"Tekrar gerekenler",94,-304,313,66,()=>{reviewOnly=!reviewOnly;ShowResults(0);});
+        for(int i=0;i<ids.Length;i++){
+            var item=rows[ids[i]];
+            if(item!=null && item.Completed && (!item.FinalCorrect || !item.FirstAttemptCorrect || item.TechnicalFlag))needsReview.Add(i);
+        }
+        filter.interactable=needsReview.Count>0;
         ShowResults(0);Place();
     }
+    bool reviewOnly;
+    Button filter;
+    readonly System.Collections.Generic.List<int> needsReview=new System.Collections.Generic.List<int>();
     void ShowResults(int n){
-        page=Mathf.Clamp(n,0,3);pager.text=(page+1)+" / 4";
-        back.interactable=page>0;next.interactable=page<3;
+        int length=reviewOnly?needsReview.Count:ids.Length;
+        int pages=Mathf.Max(1,(length+5)/6);
+        page=Mathf.Clamp(n,0,pages-1);pager.text=(page+1)+" / "+pages;
+        filter.GetComponentInChildren<TMP_Text>().text=reviewOnly?"Tüm görevler":"Tekrar gerekenler ("+needsReview.Count+")";
+        back.interactable=page>0;next.interactable=page<pages;
         for(int i=0;i<6;i++){
             int k=page*6+i;
             for(int j=0;j<5;j++)cells[i,j].text="";
-            if(k>=ids.Length)continue;
+            if(k>=length)continue;
+            if(reviewOnly)k=needsReview[k];
             int id=ids[k];var r=rows[id];
             cells[i,0].text=(id==8?"08–10":id.ToString("00"))+"   "+namesEnd[k];
             bool ok=r!=null&&r.Completed;
             cells[i,1].text=ok?r.Score.ToString():"—";
             cells[i,2].text=ok?r.AttemptCount.ToString():"—";
             cells[i,3].text=ok?r.TaskDurationSeconds.ToString("0.0")+" sn":"—";
-            cells[i,4].text=!ok?"Kayıt yok":r.TechnicalFlag?"Teknik":r.FinalCorrect?"Doğru":"Hatalı";
-            cells[i,4].color=ok&&r.FinalCorrect&&!r.TechnicalFlag?mint:new Color32(255,192,128,255);
+            cells[i,4].text=!ok?"Kayıt yok":r.TechnicalFlag?"Teknik":!r.FinalCorrect?"Hatalı":r.FirstAttemptCorrect?"Doğru":"Düzeltildi";
+            cells[i,4].color=ok&&r.FinalCorrect&&r.FirstAttemptCorrect&&!r.TechnicalFlag?mint:new Color32(255,192,128,255);
         }
     }
 }

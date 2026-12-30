@@ -71,7 +71,7 @@ public sealed class AirwayOxygenFlow : MonoBehaviour
         airway.gameObject.SetActive(true);
         forehead.gameObject.SetActive(true);
         marker.SetActive(guide);
-        Hint("Alındaki hedefi Grip ile tutun. Elinizi yatağın başucuna doğru hareket ettirin.");
+        Hint("Alındaki hedefi tetik veya Grip ile tutun. Elinizi yatağın başucuna doğru hareket ettirin.");
     }
     Vector3 Point()=>source.position+source.forward*distance;
     void OnHeadBegin(SelectEnterEventArgs e)
@@ -113,7 +113,7 @@ public sealed class AirwayOxygenFlow : MonoBehaviour
         oxygen.gameObject.SetActive(true);
         SetGrab(true);
         trayGuide.SetActive(guide);
-        Hint("Oksijen maskesini yatağın yanındaki tepsiden Grip ile alın.");
+        Hint("Oksijen maskesini yatağın yanındaki tepsiden tetik veya Grip ile alın.");
     }
     void OnPickup(SelectEnterEventArgs e)
     {
@@ -122,7 +122,7 @@ public sealed class AirwayOxygenFlow : MonoBehaviour
         releasePending=false;
         oxygen.RegisterFirstAction();
         trayGuide.SetActive(false);faceGuide.SetActive(guide);
-        Hint("Maskeyi hastanın ağız ve burnuna yaklaştırıp Grip’i bırakın.");
+        Hint("Maskeyi hastanın ağız ve burnuna yaklaştırıp tuşu bırakın.");
     }
     void OnDrop(SelectExitEventArgs e)
     {

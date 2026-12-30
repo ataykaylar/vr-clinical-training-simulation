@@ -63,7 +63,7 @@ public sealed class PrivacyScreenTask : MonoBehaviour
         if(Guided)
         {
             handle.sharedMaterial=highlight;
-            prompt.text="Mahremiyeti sağlayın. Mor paravanın turkuaz tutacağını Grip ile tutup işaretli yere çekin.";
+            prompt.text="Mahremiyeti sağlayın. Mor paravanın turkuaz tutacağını tetik veya Grip ile tutup işaretli yere çekin.";
             Card.SetActive(true);
         }
     }

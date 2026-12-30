@@ -78,9 +78,9 @@ public sealed class MedicationTray : MonoBehaviour
         Refresh();
     }
     void Refresh(){
-        message.text=staged>=0?labels[staged]+(guide?"\nUygula üzerinde Grip'i basılı tutun.":"  /  Hazır"):
-            last>=0?labels[last]+"\nHazırlık alanını Grip ile seçin.":
-            guide?"Kutuyu Grip ile alın. Hazırlık alanına bırakın.":"İlaç hazırlığı";
+        message.text=staged>=0?labels[staged]+(guide?"\nUygula üzerinde tetik veya Grip tuşunu basılı tutun.":"  /  Hazır"):
+            last>=0?labels[last]+"\nHazırlık alanını tetik veya Grip ile seçin.":
+            guide?"Kutuyu tetik veya Grip ile alın. Hazırlık alanına bırakın.":"İlaç hazırlığı";
     }
     void Take(int id){
         if(finished)return;

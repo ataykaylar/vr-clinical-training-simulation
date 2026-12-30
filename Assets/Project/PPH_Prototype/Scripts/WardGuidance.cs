@@ -47,7 +47,7 @@ public sealed class WardGuidance : MonoBehaviour
         Layout();
         cue=Instantiate(privacy.prompt.transform.parent.gameObject,room.head,false);
         cue.name="Pad guidance";cue.SetActive(false);
-        cue.GetComponentInChildren<TMP_Text>(true).text="Ped ıslandı. Kanamayı değerlendirmek için ışını pede yöneltin ve yan Grip tuşuna basın.";
+        cue.GetComponentInChildren<TMP_Text>(true).text="Ped ıslandı. Kanamayı değerlendirmek için ışını pede yöneltin ve tetik veya Grip tuşuna basın.";
         PanelEase.Install(cue.transform);
     }
     void Layout()

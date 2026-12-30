@@ -130,7 +130,7 @@ public class VitalStation : MonoBehaviour
     public void Pick(int id)
     {
         if(!started||selected>=0||connection.IsCompleted||id<0||id>2||done[id])return;
-        selected=id;connection.RegisterFirstAction();ui.gameObject.SetActive(false);
+        selected=id;connection.RegisterFirstAction();ui.gameObject.SetActive(false);inRange=false;
         for(int i=0;i<3;i++){
             if(i!=id&&!done[i])tools[i].enabled=false;
             targets[i].SetActive(!guide||i==id);
@@ -230,6 +230,17 @@ public class VitalStation : MonoBehaviour
         devices[1].transform.up=arm.position-elbow.position;
         devices[2].transform.SetPositionAndRotation(finger.position, finger.rotation*Quaternion.Euler(90,0,0));
         if(selected>=0)for(int i=0;i<3;i++)targets[i].transform.position=(i==0?devices[0].transform.GetChild(1).position:devices[i].transform.position)+Vector3.up*(i==1?.075f:.022f);
+        if(selected>=0&&guide){
+            int nearest=ClosestSite(selected);
+            bool ready=nearest==selected;
+            if(ready!=inRange){
+                inRange=ready;
+                previous.hint.text=ready?names[selected]+" • Şimdi bırakın.":names[selected]+" • "+sites[selected]+" üzerindeki hedefe taşıyın ve bırakın.";
+                rackNote.text=previous.hint.text;
+            }
+            var marker=targets[selected].transform.GetChild(0);
+            marker.localScale=Vector3.Lerp(marker.localScale,Vector3.one*(ready?.024f:.045f),1-Mathf.Exp(-18*Time.deltaTime));
+        }
         if(release>=0)HandleDrop();
         if(wave.enabled)for(int i=0;i<128;i++){
             float t=Mathf.Repeat(i/32f-Time.time*pulse/60f,1);
@@ -283,14 +294,19 @@ public class VitalStation : MonoBehaviour
     void ReturnTool(int i){
         tools[i].transform.SetPositionAndRotation(rests[i].position,rests[i].rotation);
     }
-    void HandleDrop(){
-        int id=release;release=-1;
-        if(selected!=id)return;
+    bool inRange;
+    int ClosestSite(int id){
         int closest=-1;float best=.123f;
         for(int i=0;i<3;i++){
             float d=Vector3.Distance(tools[id].transform.position,targets[i].transform.position);
             if(d<best){closest=i;best=d;}
         }
+        return closest;
+    }
+    void HandleDrop(){
+        int id=release;release=-1;
+        if(selected!=id)return;
+        int closest=ClosestSite(id);
         if(closest>=0){Attach(closest);return;}
         selected=-1;ReturnTool(id);
         foreach(var t in targets)t.SetActive(false);
@@ -306,7 +322,7 @@ public class VitalStation : MonoBehaviour
         if(!review||review.IsStarted||!record.IsCompleted)return;
         review.gameObject.SetActive(true);
         review.RecordSpecificMetric("ScenarioMinutesElapsed","5");
-        previous.hint.text="5 dakika sonra • Monitörün altındaki düğmeyi Grip ile seçin.";
+        previous.hint.text="5 dakika sonra • Monitörün altındaki düğmeyi tetik veya Grip ile seçin.";
         previous.card.SetActive(true);
         check=GameObject.CreatePrimitive(PrimitiveType.Cube);
         check.name="Repeat vitals";check.transform.SetParent(transform,false);
