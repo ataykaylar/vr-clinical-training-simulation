@@ -163,6 +163,15 @@ public class VitalStation : MonoBehaviour
         wall.rectTransform.anchoredPosition=Vector2.down*40;
         wave.enabled=true;Focus(0);
     }
+    public void ClearPressureTrend()
+    {
+        if(wall)wall.text=wall.text.Replace("  (düşüyor)","");
+    }
+    public void ShowPressureTrend()
+    {
+        if(wall && !wall.text.Contains("düşüyor"))
+            wall.text=wall.text.Replace("mmHg","mmHg  (düşüyor)");
+    }
     void Focus(int i)
     {
         field=i;

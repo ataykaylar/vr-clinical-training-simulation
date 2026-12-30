@@ -141,6 +141,11 @@ public class BloodPadVisual : MonoBehaviour
         {
             float mix=Mathf.Clamp01((t*1.08f-arrival[i])*9);
             pixels[i]=Color32.Lerp(dry[i],wet[i],mix*mix*(3-2*mix));
+            if(extra>0)
+            {
+                var dark=Color.Lerp(wet[i],new Color(.34f,.012f,.027f,1),.48f);
+                pixels[i]=Color32.Lerp(pixels[i],dark,extra*Mathf.Clamp01((1.19f-arrival[i])*6));
+            }
         }
         fabric.SetPixels32(pixels);
         fabric.Apply(true,false);
@@ -162,6 +167,23 @@ public class BloodPadVisual : MonoBehaviour
         fillCoroutine=null;
     }
 
+    float extra;
+    Coroutine spread;
+    public void IncreaseBleeding()
+    {
+        if(!runtimeMaterial || !isActiveAndEnabled || spread!=null || extra>=1)return;
+        spread=StartCoroutine(SpreadBlood());
+    }
+    IEnumerator SpreadBlood()
+    {
+        for(int i=1;i<=24;i++){
+            yield return new WaitForSeconds(.1f);
+            extra=Mathf.SmoothStep(0,1,i/24f);
+            Paint(1+extra*.15f);
+        }
+        spread=null;
+    }
+
     void OnDestroy()
     {
         if(fabric) Destroy(fabric);
@@ -171,6 +193,8 @@ public class BloodPadVisual : MonoBehaviour
 
     public void ResetPad()
     {
+        if(spread!=null)StopCoroutine(spread);
+        spread=null;extra=0;
         Filled=false;
         if (fillCoroutine != null)
         {
