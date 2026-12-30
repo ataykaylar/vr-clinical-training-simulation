@@ -19,6 +19,11 @@ static class WardControls
         foreach(var asset in manager.actionAssets){
             if(!asset)continue;
             foreach(string hand in new[]{"Left","Right"}){
+                // XRI re-enables teleport actions alongside turning in Start.
+                // Empty binding paths keep them inert across controller reactivation.
+                var locomotion=asset.FindActionMap("XRI "+hand+" Locomotion");
+                locomotion?.FindAction("Teleport Mode")?.ApplyBindingOverride(string.Empty);
+                locomotion?.FindAction("Teleport Mode Cancel")?.ApplyBindingOverride(string.Empty);
                 var map=asset.FindActionMap("XRI "+hand+" Interaction");
                 if(map==null)continue;
                 string path="<XRController>{"+hand+"Hand}/";

@@ -162,18 +162,44 @@ public class VitalStation : MonoBehaviour
         rack.gameObject.SetActive(false);ui.gameObject.SetActive(true);Place();
         record.gameObject.SetActive(true);
         connectPage.gameObject.SetActive(false);form.gameObject.SetActive(true);PanelEase.Install(ui).Reveal();
-        wall.text="TA   "+systolic+"/"+diastolic+" mmHg\nNabız   "+pulse+" /dk\nSolunum   "+respiration+" /dk\nSpO2   %"+saturation;
+        baseline=Expected;
+        DrawVitals();
         wall.rectTransform.anchoredPosition=Vector2.down*40;
         wave.enabled=true;Focus(0);
     }
-    public void ClearPressureTrend()
+    // Scripted scenario feedback. Each event replaces its earlier outcome.
+    int[] baseline;
+    int fluid,drug,massage,blood;
+    float nextTick,phase;
+    public void ClearPressureTrend()=>fluid=1;
+    public void ShowPressureTrend()=>fluid=-1;
+    public void MedicationResponse(bool ok)=>drug=ok?1:-1;
+    public void MassageResponse()=>massage=1;
+    public void BloodResponse()=>blood=1;
+
+    void DrawVitals()
     {
-        if(wall)wall.text=wall.text.Replace("  (düşüyor)","");
+        string trend=fluid<0?"  (düşüyor)":"";
+        wall.text=$"<color=#FFD488>TA   {systolic}/{diastolic} mmHg{trend}</color>\n"+
+                  $"<color=#88F7AD>Nabız   {pulse} /dk</color>\n"+
+                  $"<color=#E3EEF8>Solunum   {respiration} /dk</color>\n"+
+                  $"<color=#79DFFF>SpO2   %{saturation}</color>";
     }
-    public void ShowPressureTrend()
+
+    static int Step(int current,int target)=>current+Math.Sign(target-current);
+    void UpdateVitals()
     {
-        if(wall && !wall.text.Contains("düşüyor"))
-            wall.text=wall.text.Replace("mmHg","mmHg  (düşüyor)");
+        if(baseline==null || !record.IsCompleted || (activeReview&&!review.IsCompleted) || Time.time<nextTick)return;
+        nextTick=Time.time+1.6f;
+        int response=2*fluid+drug+massage+2*blood;
+        int a=Step(systolic,baseline[0]+2*response);
+        int b=Step(diastolic,baseline[1]+response);
+        int p=Step(pulse,baseline[2]-2*response);
+        int r=Step(respiration,baseline[3]-response/2);
+        int o=Step(saturation,Mathf.Min(100,baseline[4]+(previous.oxygen.FirstAttemptScore==1?2:1)+blood));
+        if(a==systolic&&b==diastolic&&p==pulse&&r==respiration&&o==saturation)return;
+        systolic=a;diastolic=b;pulse=p;respiration=r;saturation=o;
+        DrawVitals();
     }
     void Focus(int i)
     {
@@ -197,6 +223,7 @@ public class VitalStation : MonoBehaviour
         if(!record.IsStarted||record.IsCompleted)return;
         var expected=Expected;
         for(int i=0;i<5;i++)if(entry[i]==""){Focus(i);notice.text="Eksik alanı doldurun.";return;}
+        record.RecordSpecificMetric("MonitorSnapshot_"+(record.AttemptCount+1),string.Join("/",expected));
         bool ok=true;
         for(int i=0;i<5;i++){
             record.RecordSpecificMetric(keys[i]+"_"+(record.AttemptCount+1),entry[i]);
@@ -242,8 +269,10 @@ public class VitalStation : MonoBehaviour
             marker.localScale=Vector3.Lerp(marker.localScale,Vector3.one*(ready?.024f:.045f),1-Mathf.Exp(-18*Time.deltaTime));
         }
         if(release>=0)HandleDrop();
+        UpdateVitals();
+        if(wave.enabled)phase=Mathf.Repeat(phase+Time.deltaTime*pulse/60f,1f);
         if(wave.enabled)for(int i=0;i<128;i++){
-            float t=Mathf.Repeat(i/32f-Time.time*pulse/60f,1);
+            float t=Mathf.Repeat(i/32f-phase,1);
             float y=Mathf.Max(0,1-Mathf.Abs(t-.43f)*12)-.32f*Mathf.Max(0,1-Mathf.Abs(t-.54f)*14)+.16f*Mathf.Max(0,1-Mathf.Abs(t-.77f)*6);
             wave.SetPosition(i,new Vector3(-270+i*4.24f,120+y*56,-4));
         }

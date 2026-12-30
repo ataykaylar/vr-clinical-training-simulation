@@ -430,11 +430,13 @@ public sealed class AccessSampling : MonoBehaviour
         }
         if(ok&&selectedDrug==0){
             medication.RegisterAttempt("NoActiveIV",false,"NoActiveIV");
+            monitor.MedicationResponse(false);
             medication.CompleteTask(false);
             step=DrugStep.Finished;Cue("Aktif IV hattı yok. Oksitosin uygulanmadı.");
             Invoke(nameof(BeginUrinary),3f);return true;
         }
         medication.RegisterAttempt(drugs[selectedDrug],ok,ok?"":"DrugMismatch");
+        monitor.MedicationResponse(ok);
         if(!ok){
             var pad=FindFirstObjectByType<BloodPadVisual>();
             if(pad)pad.IncreaseBleeding();
@@ -499,6 +501,7 @@ public sealed class AccessSampling : MonoBehaviour
         Destroy(marker.gameObject);
         medication.RecordSpecificMetric("VisualIVSide",lineSide==0?"Right":"Left");
         medication.RegisterAttempt(drugs[0],true);
+        monitor.MedicationResponse(true);
         Cue(feedback?"Oksitosin uygulandı.":"İşlem kaydedildi.");
         Invoke(nameof(BeginUrinary),2.5f);
     }
@@ -723,6 +726,7 @@ public sealed class AccessSampling : MonoBehaviour
         yield return new WaitForSeconds(3.2f);
         repeatMassage.BeginTask23();
         while(!repeatMassage.continuation.IsCompleted)yield return null;
+        monitor.MassageResponse();
         yield return new WaitForSeconds(3.2f);
         transfusion.gameObject.SetActive(true);
         title.text="24   /   Kan transfüzyonu";
@@ -811,6 +815,7 @@ public sealed class AccessSampling : MonoBehaviour
         }
         bloodTube.fraction=1;
         transfusion.RegisterAttempt("BloodFlow",true);
+        monitor.BloodResponse();
         if(!transfusion.IsCompleted)yield break;
         if(feedback)Cue("Kan transfüzyonu başladı.");
         yield return new WaitForSeconds(2);Hide();
