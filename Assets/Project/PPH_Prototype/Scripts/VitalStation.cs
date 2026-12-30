@@ -83,9 +83,12 @@ public class VitalStation : MonoBehaviour
         }
         status=Text(connectPage,"0 / 3 bağlantı",0,-132,730,25);
         for(int i=0;i<3;i++){
-            var off=new Vector3((i-1)*.046f,0,i==1?-.028f:.016f);
-            Part(devices[0].transform,"Electrode",PrimitiveType.Sphere,off,new Vector3(.041f,.014f,.041f),white);
-            Part(devices[0].transform,"Contact",PrimitiveType.Sphere,off+Vector3.up*.008f,Vector3.one*.014f,blue);
+            var mount=new GameObject("Chest contact").transform;
+            mount.SetParent(devices[0].transform,false);
+            mount.localPosition=i==0?new Vector3(.03364f,.08395f,.12014f):i==1?new Vector3(-.01454f,.04782f,.14077f):new Vector3(-.05852f,.08770f,.11689f);
+            mount.localRotation=Quaternion.FromToRotation(Vector3.up,i==0?new Vector3(.012f,.566f,.823f):i==1?new Vector3(.045f,.402f,.912f):new Vector3(-.065f,.567f,.819f));
+            Part(mount,"Electrode",PrimitiveType.Sphere,Vector3.zero,new Vector3(.039f,.009f,.039f),white);
+            Part(mount,"Contact",PrimitiveType.Sphere,Vector3.up*.005f,Vector3.one*.012f,blue);
         }
         Part(devices[1].transform,"Cuff",PrimitiveType.Cylinder,Vector3.zero,new Vector3(.153f,.062f,.153f),blue);
         Part(devices[1].transform,"Fastener",PrimitiveType.Cylinder,new Vector3(0,.032f,0),new Vector3(.156f,.009f,.156f),white);
@@ -123,7 +126,7 @@ public class VitalStation : MonoBehaviour
         if(projected.z>3.12f || projected.z< -2.86f || Mathf.Abs(projected.x)>4.95f)
             dir=new Vector3(-anchor.x,0,-anchor.z).normalized;
         facing=Quaternion.LookRotation(dir)*Quaternion.Euler(11,0,0);
-        ui.SetPositionAndRotation(anchor+facing*Vector3.forward*.93f,facing);
+        PanelEase.Install(ui).Go(anchor+facing*Vector3.forward*.93f,facing);
     }
     public void Pick(int id)
     {
@@ -155,7 +158,7 @@ public class VitalStation : MonoBehaviour
         connection.RegisterAttempt("ECG+Cuff+SpO2",true);
         if(!connection.IsCompleted)return;
         record.gameObject.SetActive(true);
-        connectPage.gameObject.SetActive(false);form.gameObject.SetActive(true);
+        connectPage.gameObject.SetActive(false);form.gameObject.SetActive(true);PanelEase.Install(ui).Reveal();
         wall.text="TA   "+systolic+"/"+diastolic+" mmHg\nNabız   "+pulse+" /dk\nSolunum   "+respiration+" /dk\nSpO2   %"+saturation;
         wall.rectTransform.anchoredPosition=Vector2.down*40;
         wave.enabled=true;Focus(0);
@@ -208,11 +211,11 @@ public class VitalStation : MonoBehaviour
         if(pending>=0){int id=pending;pending=-1;Attach(id);}
         if(ui.gameObject.activeSelf && ((anchor-previous.eye.position).sqrMagnitude>.16f ||
             Vector3.Dot(previous.eye.forward,facing*Vector3.forward)<.3f)) Place();
-        devices[0].transform.position=chest.position+new Vector3(0,.144f,-.012f);
+        devices[0].transform.SetPositionAndRotation(chest.position,chest.rotation);
         devices[1].transform.position=Vector3.Lerp(arm.position,elbow.position,.54f);
         devices[1].transform.up=arm.position-elbow.position;
         devices[2].transform.SetPositionAndRotation(finger.position, finger.rotation*Quaternion.Euler(90,0,0));
-        if(selected>=0)for(int i=0;i<3;i++)targets[i].transform.position=devices[i].transform.position+Vector3.up*(i==1?.083f:.026f);
+        if(selected>=0)for(int i=0;i<3;i++)targets[i].transform.position=(i==0?devices[0].transform.GetChild(1).position:devices[i].transform.position)+Vector3.up*(i==1?.083f:.026f);
         if(wave.enabled)for(int i=0;i<128;i++){
             float t=Mathf.Repeat(i/32f-Time.time*pulse/60f,1);
             float y=Mathf.Max(0,1-Mathf.Abs(t-.43f)*12)-.32f*Mathf.Max(0,1-Mathf.Abs(t-.54f)*14)+.16f*Mathf.Max(0,1-Mathf.Abs(t-.77f)*6);

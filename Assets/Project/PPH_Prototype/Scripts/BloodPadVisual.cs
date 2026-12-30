@@ -13,6 +13,7 @@ public class BloodPadVisual : MonoBehaviour
 
     private Material runtimeMaterial;
     private Coroutine fillCoroutine;
+    public bool Filled {get; private set;}
 
 
     
@@ -157,6 +158,7 @@ public class BloodPadVisual : MonoBehaviour
             yield return null;
         }
         Paint(1);
+        Filled=true;
         fillCoroutine=null;
     }
 
@@ -169,6 +171,7 @@ public class BloodPadVisual : MonoBehaviour
 
     public void ResetPad()
     {
+        Filled=false;
         if (fillCoroutine != null)
         {
             StopCoroutine(fillCoroutine);

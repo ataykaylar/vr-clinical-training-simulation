@@ -72,7 +72,7 @@ public sealed class AccessSampling : MonoBehaviour
         if(projected.z>3.12f || projected.z< -2.86f || Mathf.Abs(projected.x)>4.95f)
             dir=new Vector3(-anchor.x,0,-anchor.z).normalized;
         facing=Quaternion.LookRotation(dir)*Quaternion.Euler(11,0,0);
-        ui.SetPositionAndRotation(anchor+facing*Vector3.forward*.93f,facing);
+        PanelEase.Install(ui).Go(anchor+facing*Vector3.forward*.93f,facing);
     }
 
     Color Tint(int i){ColorUtility.TryParseHtmlString("#"+palette[i],out var c);return c;}
@@ -148,14 +148,14 @@ public sealed class AccessSampling : MonoBehaviour
             installed[side]=id;
             access.RecordSpecificMetric(side==0?"RightIV":"LeftIV",names[id]);
             var p=ports[side];p.gameObject.SetActive(true);
-            Part(p,"Dressing",PrimitiveType.Cube,Vector3.zero,new Vector3(.061f,.006f,.048f),monitor.white);
+            Part(p,"Dressing",PrimitiveType.Cube,Vector3.zero,new Vector3(.058f,.005f,.037f),monitor.white);
             var model=Instantiate(catheterModel,p,false);
             model.transform.localRotation=Quaternion.identity;
             model.transform.localPosition=Vector3.zero;
             var renderers=model.GetComponentsInChildren<Renderer>();
             Bounds bounds=renderers[0].bounds;
             foreach(var r in renderers)bounds.Encapsulate(r.bounds);
-            model.transform.position+=p.position+Vector3.up*.009f-bounds.center;
+            model.transform.position+=p.position+p.up*.008f-bounds.center;
             Paint(Part(p,"Hub",PrimitiveType.Cylinder,new Vector3(.016f,.016f,0),new Vector3(.021f,.01f,.021f),monitor.white),id);
             title.text="Damar yolu   1 / 2";
             if(installed[1-side]<0){Show(names[id]+" seçildi. İkinci intraketi seçin.");return;}
@@ -213,8 +213,13 @@ public sealed class AccessSampling : MonoBehaviour
         }
         if(ui.gameObject.activeSelf&&(anchor-monitor.previous.eye.position).sqrMagnitude>.16f)Place();
         for(int i=0;i<2;i++){
-            var p=Vector3.Lerp(elbows[i].position,wrists[i].position,.57f)+Vector3.up*.044f;
-            ports[i].position=p;sites[i].position=p+Vector3.up*.032f;
+            // Anchors measured in the patient's forearm bone space.
+            var bone=elbows[i];
+            var normal=bone.TransformDirection(i==0?new Vector3(-.232f,.17f,-.936f):new Vector3(.448f,.15f,-.828f)).normalized;
+            var p=bone.TransformPoint(i==0?new Vector3(-.00306f,.13849f,-.03084f):new Vector3(.01136f,.13395f,-.02901f));
+            var axis=Vector3.ProjectOnPlane(wrists[i].position-bone.position,normal).normalized;
+            ports[i].SetPositionAndRotation(p,Quaternion.LookRotation(Vector3.Cross(axis,normal),normal));
+            sites[i].position=p+normal*.032f;
         }
         if(pending>=0){int id=pending;pending=-1;Attach(id);}
         if(filling>=0)
